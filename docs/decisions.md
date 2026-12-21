@@ -1,0 +1,62 @@
+# Decisions and assumptions
+
+This document records implementation choices made for the Home Rental Management System where the product requirements were ambiguous or where a safe default was needed. It is the source of truth for "why" behind defaults; change these deliberately and update code/config together.
+
+## 1. Money and locale
+- **Currency:** BDT is the default display currency.
+- **Minor units:** All monetary amounts are stored as integer minor units (paisa, 1 BDT = 100). Services convert/format at the edge (`src/lib/money.ts`).
+- **Rounding:** Gateway amounts are rounded to the nearest minor unit when converting from user-entered decimals. No floating-point arithmetic is used for stored balances.
+
+## 2. Authentication and sessions
+- **Session transport:** Signed JWT in an `httpOnly` cookie (`hrms_session`), `sameSite=lax`, `secure` in production, 7-day max age.
+- **Session validity:** The JWT carries `tokenVersion`. Every privileged/tenant request resolves the fresh user and rejects sessions whose token version does not match the DB (`getFreshSessionPayload` / session checks). This makes password changes, resets, and tenancy revocation take effect across devices.
+- **Password hashing:** `bcryptjs` with cost factor **12**.
+- **Generated passwords:** Random passwords for newly provisioned tenant users are generated server-side, returned to the admin once, and never stored in plaintext. Only the bcrypt hash is persisted.
+- **Must-change-password:** Provisioned users can be flagged to change password on first login.
+
+## 3. RBAC and tenancy scoping
+- **Roles:** `ADMIN` / `SUPER_ADMIN` for management; `TENANT` for the portal.
+- **Enforcement:** RBAC is enforced in `src/proxy.ts` (route gate) and again inside server actions/services (defense in depth).
+- **Tenant data scope:** Tenant reads/writes are scoped by the active `tenancyId` from the authenticated session, not by user-supplied IDs. Ended tenancies lose portal access.
+
+## 4. Data model and lifecycle
+- **No hard deletes:** Payments, invoices, and audit-relevant records are append-only. Corrections use reversals/voids/status transitions, not destructive deletes.
+- **Tenancy lifecycle:** Move-out ends the tenancy, deactivates tenant portal access (user deactivated + `tokenVersion` bumped), and frees the apartment. Historical records remain.
+- **Idempotency:** Payment webhook processing uses the gateway order/transaction ID as the idempotency key; duplicate webhooks return a duplicate response without creating a second confirmed payment.
+
+## 5. Payments
+- **Manual payments:** Admin-recorded payments are confirmed immediately and allocated to the oldest unpaid invoices first (due date, then creation). Overpayment becomes credit (`creditAmount`) rather than a negative invoice balance.
+- **Tenant claims:** Tenant-submitted payment claims are recorded as `PENDING_CONFIRMATION` and require explicit admin approval before allocation.
+- **Online gateway:** A provider interface (`PaymentGateway`) abstracts checkout/verify/webhook handling. The default adapter is `mock` for local development. Real providers (e.g. SSLCommerz) plug in behind the same interface.
+- **Webhook security:** The payment webhook verifies an HMAC-SHA256 signature (`x-webhook-signature`) using a shared secret (`PAYMENT_WEBHOOK_SECRET`). Invalid signatures are rejected with 401.
+- **Webhook trust boundary:** Signature verification is required; payload fields are still validated (order id, amount, tenancy). Amounts are interpreted as minor/major units per adapter contract—confirm when wiring a real gateway.
+
+## 6. Messaging / SMS
+- **Provider interface:** SMS is behind a `SmsProvider` adapter; default is `mock` (logs to console, no external call).
+- **Delivery:** SMS failures should not corrupt core business transactions; logs capture provider responses.
+
+## 7. Notifications and announcements
+- **In-app notifications:** Stored and shown in the notification center.
+- **Announcement targeting:** Tenant-visible announcements are filtered so `publishAt >= tenancy.startDate` (and other targeting rules) to avoid leaking pre-tenancy notices to a tenant.
+
+## 8. Caching / rendering
+- **`cacheComponents: false`:** Disabled in `next.config.ts`. The app is dynamic and Mongo-backed; disabling component caching avoids stale authenticated/tenant-scoped data. Revisit only with explicit cache invalidation per tenancy/user.
+
+## 9. Cron / scheduled jobs
+- **Endpoints:** Cron-style work is exposed as HTTP routes under `src/app/api/cron/*` (e.g. invoice generation). Routes require a `Bearer $CRON_SECRET` when `CRON_SECRET` is configured.
+- **Scheduling:** The app does not run an in-process scheduler; use Vercel Cron, an external scheduler, or a platform cron to call the endpoints.
+
+## 10. Seed and demo data
+- **Seed command:** `npm run seed` (tsx) creates demo data.
+- **Default demo admin:** phone `01700000000`, password `Admin@12345` (overridable via `SEED_ADMIN_*` env vars). Change these in any non-local environment.
+- **Seed contents:** Admin, sample building/floors/apartments, one active tenant, and one ended tenancy (for lifecycle/demo coverage).
+
+## 11. Environment and secrets
+- **Validation:** Env vars are parsed/validated in `src/lib/env.ts` with safe development defaults. Production must supply real secrets.
+- **Secrets to set for real deployments:** `AUTH_SECRET`, `MONGODB_URI`, `CRON_SECRET`, `PAYMENT_WEBHOOK_SECRET`, and any provider keys. Never commit `.env.local`.
+
+## 12. Known gaps / follow-ups
+- Real SMS and real payment gateway adapters are stubs/selectable but not fully production-wired.
+- Webhook payload schema should be tightened per real provider contract.
+- Rate limiting/abuse protection for auth and webhook endpoints should be added at the edge for production.
+- Automated tests are not present (`npm run test` is not defined yet); add unit/integration tests before relying on CI.

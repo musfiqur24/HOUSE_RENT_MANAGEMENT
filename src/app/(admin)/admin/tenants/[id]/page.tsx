@@ -1,0 +1,106 @@
+﻿export const dynamic = "force-dynamic";
+import { notFound } from "next/navigation";
+import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
+import { getTenancy, listApartmentHistory, getTenantProfile } from "@/modules/tenancies/repository";
+import { getBuilding } from "@/modules/properties/repository";
+import { ApartmentModel } from "@/modules/properties/model";
+import { connectDB } from "@/lib/db";
+import { EndTenancyForm, UpdateLeaseForm } from "@/modules/tenancies/components/tenancy-forms";
+
+
+export default async function TenantDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const tenancy = await getTenancy(id);
+  if (!tenancy) notFound();
+  const [profile, history] = await Promise.all([
+    getTenantProfile(String((tenancy as any).tenantProfileId)),
+    listApartmentHistory(String((tenancy as any).apartmentId)),
+  ]);
+  await connectDB();
+  const apartment = await ApartmentModel.findById((tenancy as any).apartmentId).lean();
+  const building = apartment ? await getBuilding(String((apartment as any).buildingId)) : null;
+
+  return (
+    <>
+      <PageTitle title={profile?.fullName || "Tenant"} subtitle={`${building?.name || ""} · ${apartment?.unitCode || ""}`} />
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-5">
+          <Card>
+            <CardHeader><h2 className="font-semibold">Tenancy</h2></CardHeader>
+            <CardContent>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Info label="Status" value={<Badge tone={(tenancy as any).status === "ACTIVE" ? "green" : "slate"}>{(tenancy as any).status}</Badge>} />
+                <Info label="Start date" value={new Date((tenancy as any).startDate).toLocaleDateString()} />
+                <Info label="End date" value={(tenancy as any).endDate ? new Date((tenancy as any).endDate).toLocaleDateString() : "—"} />
+                <Info label="Monthly rent" value={`${((tenancy as any).monthlyRent / 100).toFixed(2)}`} />
+                <Info label="Deposit" value={`${(((tenancy as any).deposit || 0) / 100).toFixed(2)}`} />
+                <Info label="Billing / Due day" value={`${(tenancy as any).billingDay} / ${(tenancy as any).dueDay}`} />
+              </div>
+              {(tenancy as any).chargeTemplate?.length > 0 && (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <p className="mb-2 text-sm font-medium">Recurring charges</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(tenancy as any).chargeTemplate.map((c: any, i: number) => (
+                      <Badge key={i}>{c.name}: {(c.amount / 100).toFixed(2)} ({c.type})</Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><h2 className="font-semibold">Apartment history</h2></CardHeader>
+            <CardContent>
+              {history.length === 0 ? <EmptyState title="No history" /> : (
+                <div className="space-y-2">
+                  {history.map((h: any) => (
+                    <div key={String(h._id)} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                      <span>{new Date(h.startDate).toLocaleDateString()} → {h.endDate ? new Date(h.endDate).toLocaleDateString() : "Present"}</span>
+                      <Badge tone={h.status === "ACTIVE" ? "green" : "slate"}>{h.status}</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+        <div className="space-y-5">
+          {(tenancy as any).status === "ACTIVE" && (
+            <>
+              <Card>
+                <CardHeader><h2 className="font-semibold">Update rent</h2></CardHeader>
+                <CardContent><UpdateLeaseForm tenancyId={id} currentRentMinor={(tenancy as any).monthlyRent} /></CardContent>
+              </Card>
+              <Card>
+                <CardHeader><h2 className="font-semibold text-red-700">End tenancy</h2></CardHeader>
+                <CardContent><EndTenancyForm tenancyId={id} /></CardContent>
+              </Card>
+            </>
+          )}
+          <Card>
+            <CardHeader><h2 className="font-semibold">Tenant profile</h2></CardHeader>
+            <CardContent>
+              <div className="space-y-2 text-sm">
+                <Info label="Phone" value={profile?.phone || "—"} />
+                <Info label="Email" value={profile?.email || "—"} />
+                <Info label="National ID" value={profile?.nationalId ? "••••" + String(profile.nationalId).slice(-4) : "—"} />
+                <Info label="Address" value={profile?.address || "—"} />
+                <Info label="Emergency" value={profile?.emergencyContact?.name ? `${profile.emergencyContact.name} (${profile.emergencyContact.phone})` : "—"} />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Info({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="mt-0.5 text-sm font-medium text-slate-900">{value}</div>
+    </div>
+  );
+}

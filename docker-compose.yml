@@ -1,0 +1,56 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: house-rent-mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      # Initiates the replica set on first boot, then reports healthy once PRIMARY.
+      test: >-
+        mongosh --quiet --host localhost:27017 --eval '
+          try {
+            const s = rs.status();
+            if (s.myState === 1) quit(0);
+          } catch (e) {
+            if (String(e).includes("no replset config has been received")) {
+              rs.initiate({_id:"rs0", members:[{_id:0, host:"localhost:27017"}]});
+            }
+          }
+          quit(1);
+        '
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: house-rent-app
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      # Use the replica-set URI. When the app runs in this compose network, use host "mongo".
+      MONGODB_URI: mongodb://mongo:27017/home_rental?replicaSet=rs0&directConnection=true
+      AUTH_SECRET: ${AUTH_SECRET:-replace-with-a-long-random-secret-min-16-chars}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      CRON_SECRET: ${CRON_SECRET:-dev-cron-secret}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret}
+      SMS_PROVIDER: ${SMS_PROVIDER:-mock}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      SEED_ADMIN_PHONE: ${SEED_ADMIN_PHONE:-01700000000}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Property Admin}
+    ports:
+      - "3000:3000"
+    profiles:
+      - app
+
+volumes:
+  mongo_data:
