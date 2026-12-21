@@ -10,7 +10,7 @@ export default async function TenantAnnouncementsPage() {
   if (!user?.tenancyId) return null;
   const tenancy = await getActiveTenancyForUser(user.sub);
   if (!tenancy) return null;
-  const list = await listAnnouncementsForTenant({ apartmentId: String((tenancy as any).apartmentId), startDate: new Date((tenancy as any).startDate) });
+  const list = await listAnnouncementsForTenant({ apartmentId: String((tenancy as any).apartmentId), startDate: new Date((tenancy as any).startDate), ownerId: (tenancy as any).ownerId ? String((tenancy as any).ownerId) : undefined });
   return (
     <>
       <PageTitle title="Announcements" subtitle="Notices for your apartment" />

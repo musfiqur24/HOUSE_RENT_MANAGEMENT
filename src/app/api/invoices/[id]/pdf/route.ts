@@ -15,7 +15,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     const user = await getCurrentUser();
     if (!user) throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
     const { id } = await ctx.params;
-    const invoice: any = await getInvoice(id);
+    // Admins only get their own workspace's invoices; tenants are checked below.
+    const invoice: any = await getInvoice(id, user.role === "TENANT" ? undefined : user);
     if (!invoice) throw new AppError("Invoice not found", 404, "NOT_FOUND");
 
     if (user.role === "TENANT" && String(invoice.tenancyId) !== user.tenancyId) {
@@ -44,7 +45,11 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
         "Cache-Control": "no-store",
       },
     });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message || "Failed to generate PDF" }), { status: err.status || 500 });
+  } catch (err: unknown) {
+    if (err instanceof AppError) {
+      return new Response(JSON.stringify({ error: err.message }), { status: err.status });
+    }
+    console.error("[invoice-pdf] failed", err);
+    return new Response(JSON.stringify({ error: "Failed to generate PDF" }), { status: 500 });
   }
 }

@@ -2,6 +2,7 @@
 
 const buildingSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     name: { type: String, required: true, trim: true },
     address: { type: String, trim: true },
     notes: { type: String, trim: true },
@@ -13,6 +14,7 @@ const buildingSchema = new Schema(
 
 const floorSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     buildingId: { type: Schema.Types.ObjectId, ref: "Building", required: true, index: true },
     label: { type: String, required: true, trim: true },
     order: { type: Number, default: 0 },
@@ -23,6 +25,7 @@ floorSchema.index({ buildingId: 1, label: 1 }, { unique: true });
 
 const apartmentSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     buildingId: { type: Schema.Types.ObjectId, ref: "Building", required: true, index: true },
     floorId: { type: Schema.Types.ObjectId, ref: "Floor", required: true, index: true },
     unitCode: { type: String, required: true, trim: true },

@@ -22,7 +22,12 @@ npm run dev
 ```bash
 npm run seed
 ```
-Creates an admin (`01700000000` / `Admin@12345` by default), a sample building/floors/apartments, one active tenant and one ended tenancy.
+Creates/updates **only the super admin** (`01700000000` / `Admin@12345` by default). No dummy buildings, tenants or payments are seeded. Sign in as the super admin and create admin workspaces from the Admins page.
+
+After a schema change, sync MongoDB indexes with:
+```bash
+npm run db:sync-indexes
+```
 
 ## Scripts
 - `npm run dev` - start dev server
@@ -43,11 +48,14 @@ Creates an admin (`01700000000` / `Admin@12345` by default), a sample building/f
 
 ## Docs
 - [`docs/decisions.md`](docs/decisions.md) - key product/engineering decisions and assumptions (money, auth, RBAC, payments, webhooks, tenancy lifecycle, defaults).
+- [`docs/multitenancy.md`](docs/multitenancy.md) - SaaS roles, ownership model, query isolation and enforcement layers.
+- [`docs/security-audit.md`](docs/security-audit.md) - auth/JWT/cookie model, findings and fixes.
 - [`docs/deployment.md`](docs/deployment.md) - local Docker, Vercel/env setup, cron endpoints, MongoDB replica set, webhook setup, and security checklist.
 - [`docs/sms-setup.md`](docs/sms-setup.md) - payment SMS via SMS Gateway for Android: phone setup, env vars, webhooks, cron, template, troubleshooting.
 
 ## Module map
 - `auth` - sessions, password hashing, login/logout, password change/reset.
+- `admins` - super-admin management of admin workspaces (create, enable/disable, password reset).
 - `properties` - buildings, floors, apartments, bulk generation.
 - `tenants` - tenant profiles.
 - `tenancies` - assignment, move-out, tenancy history/lifecycle.
@@ -64,8 +72,9 @@ Creates an admin (`01700000000` / `Admin@12345` by default), a sample building/f
 
 ## Security notes
 - Passwords hashed with bcrypt (cost 12). Generated passwords are random, shown once, never stored in plaintext.
-- Sessions are signed JWTs in httpOnly cookies; `tokenVersion` invalidates sessions on password reset/tenancy end.
+- Sessions are signed JWTs in httpOnly cookies; `tokenVersion` invalidates sessions on password reset/tenancy end/admin disable.
 - RBAC enforced in `proxy.ts` and again inside every server action/service.
+- Admin workspace isolation is enforced by `ownerId` scope filters in repositories and `assertOwner` in services (see [`docs/multitenancy.md`](docs/multitenancy.md)).
 - Tenant data access is always scoped by active `tenancyId` from the session.
 - Zod validation on inputs; Mongo operator injection guarded by schema validation/typed queries.
 - Payments/invoices are append-only; corrections use reversals/voids.

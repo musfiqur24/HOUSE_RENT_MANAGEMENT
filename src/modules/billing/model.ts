@@ -9,6 +9,7 @@ const lineItemSchema = new Schema(
 
 const invoiceSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     tenancyId: { type: Schema.Types.ObjectId, ref: "Tenancy", required: true, index: true },
     apartmentId: { type: Schema.Types.ObjectId, ref: "Apartment", required: true, index: true },
     period: { type: String, required: true },
@@ -37,6 +38,7 @@ invoiceSchema.index({ tenancyId: 1, period: 1 }, { unique: true });
 
 const paymentSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     invoiceId: { type: Schema.Types.ObjectId, ref: "Invoice", index: true },
     tenancyId: { type: Schema.Types.ObjectId, ref: "Tenancy", required: true, index: true },
     apartmentId: { type: Schema.Types.ObjectId, ref: "Apartment", index: true },
@@ -61,7 +63,13 @@ const paymentSchema = new Schema(
   },
   { timestamps: true }
 );
-paymentSchema.index({ receiptNo: 1 }, { unique: true, partialFilterExpression: { receiptNo: { $exists: true, $ne: null } } });
+// $exists/$ne null is not supported by MongoDB partial indexes; $type is.
+paymentSchema.index({ receiptNo: 1 }, { unique: true, partialFilterExpression: { receiptNo: { $type: "string" } } });
+// A gateway order can only ever produce one payment, even under concurrent webhook retries.
+paymentSchema.index(
+  { "gateway.orderId": 1 },
+  { unique: true, partialFilterExpression: { "gateway.orderId": { $type: "string" } }, name: "unique_gateway_order" }
+);
 
 export const InvoiceModel = models.Invoice || model("Invoice", invoiceSchema);
 export const PaymentModel = models.Payment || model("Payment", paymentSchema);

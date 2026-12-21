@@ -3,18 +3,23 @@ import { PageTitle, Card, CardContent, CardHeader, EmptyState } from "@/componen
 import { connectDB } from "@/lib/db";
 import { PaymentModel } from "@/modules/billing/model";
 import { listTenancies } from "@/modules/tenancies/repository";
+import { getCurrentUser } from "@/lib/current-user";
+import { ownerFilter } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
 import { RecordPaymentForm } from "@/modules/payments/components/record-payment-form";
 import { approveClaimAction, rejectClaimAction, reversePaymentFormAction } from "@/modules/payments/actions";
 import { getPaymentSmsStatuses } from "@/modules/sms/service";
 import { SmsStatusBadge } from "@/modules/sms/components/sms-status-badge";
+import { redirect } from "next/navigation";
 
 
 export default async function PaymentsPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
   await connectDB();
   const [payments, tenancies] = await Promise.all([
-    PaymentModel.find().sort({ createdAt: -1 }).limit(200).lean(),
-    listTenancies({ status: "ACTIVE" }),
+    PaymentModel.find(ownerFilter(user)).sort({ createdAt: -1 }).limit(200).lean(),
+    listTenancies({ status: "ACTIVE" }, user),
   ]);
   const smsStatuses = await getPaymentSmsStatuses(payments.map((p: any) => String(p._id)));
   const claims = payments.filter((p: any) => p.status === "PENDING_CONFIRMATION");

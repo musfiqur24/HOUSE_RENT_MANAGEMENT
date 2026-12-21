@@ -1,5 +1,5 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/session";
+import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin, requireTenant } from "@/lib/rbac";
 import { z } from "zod";
 import { manualPaymentSchema, claimPaymentSchema } from "@/modules/payments/schema";
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   }
-  const session = await getSession();
+  const session = await getCurrentUser();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
       invoiceId: data.invoiceId || undefined,
       recordedBy: session.sub,
       source: "ADMIN",
+      viewer: session,
     });
     return NextResponse.json({ ok: true, id: String(payment._id), receiptNo: payment.receiptNo }, { status: 201 });
   } catch (err) {

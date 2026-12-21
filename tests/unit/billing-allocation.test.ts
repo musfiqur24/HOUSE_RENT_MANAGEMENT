@@ -28,11 +28,22 @@ const mocks = vi.hoisted(() => {
     invoiceFindByIdAndUpdate: vi.fn(),
     invoiceDocs,
     paymentDoc,
+    counterFindOneAndUpdate: vi.fn(),
   };
 });
 
 vi.mock("@/lib/db", () => ({ connectDB: mocks.connectDB }));
 vi.mock("@/modules/audit/service", () => ({ writeAudit: mocks.writeAudit }));
+vi.mock("@/modules/notifications/service", () => ({
+  notifyUsers: vi.fn().mockResolvedValue(undefined),
+  notifyAdmins: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/modules/sms/service", () => ({
+  queuePaymentReceivedSms: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("../../src/modules/payments/model", () => ({
+  CounterModel: { findOneAndUpdate: mocks.counterFindOneAndUpdate },
+}));
 vi.mock("@/modules/tenancies/model", () => ({
   TenancyModel: { findById: (...args: any[]) => mocks.tenancyFindById(...args) },
 }));
@@ -68,6 +79,7 @@ function makeInvoice(over: Record<string, unknown> = {}) {
 describe("billing allocation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.counterFindOneAndUpdate.mockResolvedValue({ seq: 1 });
   });
 
   it("allocates oldest invoice first and partially pays when amount is insufficient", async () => {

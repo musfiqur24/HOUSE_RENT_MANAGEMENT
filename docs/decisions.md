@@ -8,16 +8,19 @@ This document records implementation choices made for the Home Rental Management
 - **Rounding:** Gateway amounts are rounded to the nearest minor unit when converting from user-entered decimals. No floating-point arithmetic is used for stored balances.
 
 ## 2. Authentication and sessions
-- **Session transport:** Signed JWT in an `httpOnly` cookie (`hrms_session`), `sameSite=lax`, `secure` in production, 7-day max age.
-- **Session validity:** The JWT carries `tokenVersion`. Every privileged/tenant request resolves the fresh user and rejects sessions whose token version does not match the DB (`getFreshSessionPayload` / session checks). This makes password changes, resets, and tenancy revocation take effect across devices.
+- **Session transport:** Signed JWT (HS256, issuer/audience pinned) in an `httpOnly` cookie (`hrms_session`), `sameSite=lax`, `secure` in production, 24-hour max age. Nothing is stored in `localStorage`.
+- **Token claims:** `sub`, `role`, `tokenVersion`, `tenancyId`, `tenantProfileId`, `mustChangePassword`. Roles are signed claims in the JWT payload (the JWT header is unauthenticated metadata).
+- **Session validity:** The JWT carries `tokenVersion`. Every privileged request resolves the fresh user from the database and rejects sessions whose token version or active flag no longer match (`getCurrentUser`). This makes password changes, resets, admin disabling, and tenancy revocation take effect across devices.
 - **Password hashing:** `bcryptjs` with cost factor **12**.
 - **Generated passwords:** Random passwords for newly provisioned tenant users are generated server-side, returned to the admin once, and never stored in plaintext. Only the bcrypt hash is persisted.
-- **Must-change-password:** Provisioned users can be flagged to change password on first login.
+- **Must-change-password:** Provisioned users are flagged to change their password on first login; this is enforced by the proxy and again by `requireRole`.
 
 ## 3. RBAC and tenancy scoping
-- **Roles:** `ADMIN` / `SUPER_ADMIN` for management; `TENANT` for the portal.
-- **Enforcement:** RBAC is enforced in `src/proxy.ts` (route gate) and again inside server actions/services (defense in depth).
+- **Roles:** `SUPER_ADMIN` (platform owner), `ADMIN` (workspace owner), `TENANT` (portal).
+- **Workspace ownership:** Buildings, floors, apartments, tenancies, tenant profiles, invoices, payments, announcements, SMS logs and audit entries carry an `ownerId`. Admins are restricted to `ownerId === their user id`; the super admin is unrestricted. See [`multitenancy.md`](multitenancy.md).
+- **Enforcement:** RBAC is enforced in `src/proxy.ts` (route gate), in pages, and again inside server actions/services (`assertOwner`) (defense in depth).
 - **Tenant data scope:** Tenant reads/writes are scoped by the active `tenancyId` from the authenticated session, not by user-supplied IDs. Ended tenancies lose portal access.
+- **Admin management:** Only the super admin can create, enable/disable or reset the password of admins. Disabling bumps `tokenVersion`, revoking live sessions.
 
 ## 4. Data model and lifecycle
 - **No hard deletes:** Payments, invoices, and audit-relevant records are append-only. Corrections use reversals/voids/status transitions, not destructive deletes.
@@ -47,9 +50,9 @@ This document records implementation choices made for the Home Rental Management
 - **Scheduling:** The app does not run an in-process scheduler; use Vercel Cron, an external scheduler, or a platform cron to call the endpoints.
 
 ## 10. Seed and demo data
-- **Seed command:** `npm run seed` (tsx) creates demo data.
-- **Default demo admin:** phone `01700000000`, password `Admin@12345` (overridable via `SEED_ADMIN_*` env vars). Change these in any non-local environment.
-- **Seed contents:** Admin, sample building/floors/apartments, one active tenant, and one ended tenancy (for lifecycle/demo coverage).
+- **Seed command:** `npm run seed` (tsx) creates/updates only the super admin account.
+- **Default super admin:** phone `01700000000`, password `Admin@12345` (overridable via `SEED_ADMIN_*` env vars). Change these in any non-local environment.
+- **No demo data:** buildings, tenants, invoices and payments are intentionally not seeded. Admins are created in-app by the super admin.
 
 ## 11. Environment and secrets
 - **Validation:** Env vars are parsed/validated in `src/lib/env.ts` with safe development defaults. Production must supply real secrets.

@@ -1,6 +1,7 @@
 ﻿import type { ClientSession } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { assertOwner, type Viewer } from "@/lib/access";
 import { hashPassword } from "@/lib/password";
 import { randomPassword } from "@/lib/utils";
 import { toMinor } from "@/lib/money";
@@ -26,12 +27,15 @@ function parseCharges(raw?: string) {
 }
 
 /** Assigns a tenant to an apartment in a transaction: profile, login, tenancy, unit status, audit. */
-export async function assignTenancy(actorId: string, input: unknown) {
+export async function assignTenancy(actorId: string, input: unknown, viewer?: Viewer) {
   const data = assignTenancySchema.parse(input);
   await connectDB();
 
   const apartment = await ApartmentModel.findById(data.apartmentId).lean();
   if (!apartment || (apartment as any).isArchived) throw new AppError("Apartment not found", 404, "NOT_FOUND");
+  // Cross-admin isolation: an admin may only assign tenants to their own units.
+  if (viewer) assertOwner(viewer, (apartment as any).ownerId);
+  const ownerId: string | undefined = (apartment as any).ownerId ? String((apartment as any).ownerId) : viewer?.sub;
   const active = await repo.getActiveTenancyForApartment(data.apartmentId);
   if (active) throw new AppError("Apartment already has an active tenancy", 409, "ALREADY_OCCUPIED");
 
@@ -41,6 +45,7 @@ export async function assignTenancy(actorId: string, input: unknown) {
   return withTransaction(async (session: ClientSession) => {
     let profile = await TenantProfileModel.findOne({ phone: data.phone.trim() }).session(session).lean();
     const profileData = {
+      ownerId,
       fullName: data.fullName,
       phone: data.phone.trim(),
       email: data.email || undefined,
@@ -85,25 +90,35 @@ export async function assignTenancy(actorId: string, input: unknown) {
       user = created[0];
     }
 
-    const createdTenancies = await TenancyModel.create([{
-      apartmentId: data.apartmentId,
-      tenantProfileId: profile._id,
-      userId: user._id,
-      startDate: new Date(data.startDate),
-      status: "ACTIVE",
-      monthlyRent: toMinor(data.monthlyRent),
-      baseRent: toMinor(data.monthlyRent),
-      deposit: toMinor(data.deposit),
-      chargeTemplate: parseCharges(data.charges),
-      billingDay: data.billingDay,
-      dueDay: data.dueDay,
-    }], { session });
+    let createdTenancies: any;
+    try {
+      createdTenancies = await TenancyModel.create([{
+        ownerId,
+        apartmentId: data.apartmentId,
+        tenantProfileId: profile._id,
+        userId: user._id,
+        startDate: new Date(data.startDate),
+        status: "ACTIVE",
+        monthlyRent: toMinor(data.monthlyRent),
+        baseRent: toMinor(data.monthlyRent),
+        deposit: toMinor(data.deposit),
+        chargeTemplate: parseCharges(data.charges),
+        billingDay: data.billingDay,
+        dueDay: data.dueDay,
+      }], { session });
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        throw new AppError("That phone number already has an active tenancy", 409, "TENANT_ALREADY_ACTIVE");
+      }
+      throw error;
+    }
     const tenancy = createdTenancies[0];
 
     await repo.setApartmentStatus(data.apartmentId, "OCCUPIED", session);
     await repo.setUserActiveTenancy(String(user._id), String(tenancy._id), true, session);
 
     await writeAudit({
+      ownerId,
       actorId,
       action: "tenancy.assign",
       entityType: "Tenancy",
@@ -114,6 +129,7 @@ export async function assignTenancy(actorId: string, input: unknown) {
     return { tenancyId: String(tenancy._id), userPhone: data.phone.trim(), generatedPassword };
   }).then(async (result) => {
     await notifyAdmins({
+      ownerId,
       type: "TENANCY_ASSIGNED",
       title: "Tenant assigned",
       body: `${data.fullName} was assigned to ${(apartment as any).unitCode}.`,
@@ -124,13 +140,17 @@ export async function assignTenancy(actorId: string, input: unknown) {
 }
 
 /** Ends a tenancy in a transaction, revokes portal access, frees the apartment, keeps history. */
-export async function endTenancy(actorId: string, input: unknown) {
+export async function endTenancy(actorId: string, input: unknown, viewer?: Viewer) {
   const data = endTenancySchema.parse(input);
   await connectDB();
+  let notifiedOwnerId: string | undefined;
 
   return withTransaction(async (session: ClientSession) => {
     const tenancy = await TenancyModel.findById(data.tenancyId).session(session);
     if (!tenancy || tenancy.status !== "ACTIVE") throw new AppError("Active tenancy not found", 404, "NOT_FOUND");
+    if (viewer) assertOwner(viewer, (tenancy as any).ownerId);
+    const ownerId = (tenancy as any).ownerId ? String((tenancy as any).ownerId) : viewer?.sub;
+    notifiedOwnerId = ownerId;
     const before = { status: tenancy.status, endDate: tenancy.endDate };
 
     tenancy.status = "ENDED";
@@ -146,20 +166,21 @@ export async function endTenancy(actorId: string, input: unknown) {
 
     await repo.setApartmentStatus(String(tenancy.apartmentId), "VACANT", session);
     await repo.setUserActiveTenancy(String(tenancy.userId), null, false, session);
-    await writeAudit({ actorId, action: "tenancy.end", entityType: "Tenancy", entityId: String(tenancy._id), before, after: tenancy.toObject() }, session);
+    await writeAudit({ ownerId, actorId, action: "tenancy.end", entityType: "Tenancy", entityId: String(tenancy._id), before, after: tenancy.toObject() }, session);
     return { tenancyId: String(tenancy._id), userId: String(tenancy.userId) };
   }).then(async (result) => {
-    await notifyAdmins({ type: "TENANCY_ENDED", title: "Tenancy ended", body: `Tenancy ${result.tenancyId.slice(-6)} ended. Portal access revoked.`, link: `/admin/tenants/${result.tenancyId}` });
+    await notifyAdmins({ ownerId: notifiedOwnerId, type: "TENANCY_ENDED", title: "Tenancy ended", body: `Tenancy ${result.tenancyId.slice(-6)} ended. Portal access revoked.`, link: `/admin/tenants/${result.tenancyId}` });
     return result;
   });
 }
 
 /** Schedules a future rent change without rewriting historical invoices. */
-export async function updateLease(actorId: string, input: unknown) {
+export async function updateLease(actorId: string, input: unknown, viewer?: Viewer) {
   const data = updateLeaseSchema.parse(input);
   await connectDB();
   const tenancy = await TenancyModel.findById(data.tenancyId);
   if (!tenancy || tenancy.status !== "ACTIVE") throw new AppError("Active tenancy not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, (tenancy as any).ownerId);
   const before = { monthlyRent: tenancy.monthlyRent };
   tenancy.monthlyRent = toMinor(data.monthlyRent);
   tenancy.rentHistory = [

@@ -61,10 +61,11 @@ function formatAmount(minor: number, currency: string): string {
   }
 }
 
-async function notifyAdminsSmsFailure(log: { to?: string; attempts?: number }, error: string) {
+async function notifyAdminsSmsFailure(log: { to?: string; attempts?: number; ownerId?: unknown }, error: string) {
   try {
     const { notifyAdmins } = await import("@/modules/notifications/service");
     await notifyAdmins({
+      ownerId: log.ownerId ? String(log.ownerId) : undefined,
       type: "SMS_FAILED",
       title: "Payment SMS failed",
       body: `SMS to ${maskPhone(log.to)} failed after ${log.attempts ?? 0} attempt(s): ${error}`,
@@ -147,6 +148,7 @@ export async function queuePaymentReceivedSms(input: { payment: any; tenancy?: a
     const relatedId = String(input.payment._id);
     if (!to) {
       const { log } = await repo.createSmsLogOnce({
+        ownerId: (tenancy as any).ownerId,
         to: String(rawPhone || "unknown"),
         body,
         status: "FAILED",
@@ -155,11 +157,12 @@ export async function queuePaymentReceivedSms(input: { payment: any; tenancy?: a
         relatedId,
         tenancyId: tenancy._id,
       });
-      await notifyAdminsSmsFailure({ to: rawPhone, attempts: 0 }, "Invalid tenant phone number (expected E.164, e.g. +8801712345678)");
+      await notifyAdminsSmsFailure({ to: rawPhone, attempts: 0, ownerId: (tenancy as any).ownerId }, "Invalid tenant phone number (expected E.164, e.g. +8801712345678)");
       return log ? String((log as any)._id) : null;
     }
 
     const { log, created } = await repo.createSmsLogOnce({
+      ownerId: (tenancy as any).ownerId,
       to,
       body,
       status: "QUEUED",

@@ -2,16 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { actionError, ok } from "@/lib/errors";
-import { getSession } from "@/lib/session";
+import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin, requireTenant } from "@/lib/rbac";
 import { announcementSchema, smsSchema } from "./schema";
 import { createAnnouncement, notifyUsers } from "./service";
 import { connectDB } from "@/lib/db";
 import { NotificationModel } from "./model";
+import { ownerFilter } from "@/lib/access";
 
 export async function createAnnouncementAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const data = announcementSchema.parse({
       title: formData.get("title"),
@@ -22,7 +23,7 @@ export async function createAnnouncementAction(_prev: unknown, formData: FormDat
       expiresAt: formData.get("expiresAt") || "",
       sendSms: formData.get("sendSms") || "",
     });
-    const result = await createAnnouncement(session.sub, data);
+    const result = await createAnnouncement(session.sub, data, session);
     revalidatePath("/admin/announcements");
     return ok({ id: String(result._id) }, "Announcement published");
   } catch (err) {
@@ -32,7 +33,7 @@ export async function createAnnouncementAction(_prev: unknown, formData: FormDat
 
 export async function sendSmsAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const data = smsSchema.parse({
       scope: formData.get("scope"),
@@ -46,24 +47,28 @@ export async function sendSmsAction(_prev: unknown, formData: FormData) {
     let userIds: string[] = [];
     if (data.scope === "SINGLE") {
       const user = await UserModel.findOne({ phone: data.phone }).lean();
-      userIds = user ? [String(user._id)] : [];
+      if (user) {
+        // Only tenants managed by this admin are eligible.
+        const tenancy = await TenancyModel.findOne({ userId: user._id, ...ownerFilter(session) }).lean();
+        if (tenancy) userIds = [String(user._id)];
+      }
     } else {
-      const query: Record<string, any> = { status: "ACTIVE" };
+      const query: Record<string, any> = { status: "ACTIVE", ...ownerFilter(session) };
       if (data.scope === "APARTMENT") query.apartmentId = data.targetId;
       if (data.scope === "FLOOR") {
         const { ApartmentModel } = await import("@/modules/properties/model");
-        const ids = await ApartmentModel.find({ floorId: data.targetId }).select("_id").lean();
+        const ids = await ApartmentModel.find({ floorId: data.targetId, ...ownerFilter(session) }).select("_id").lean();
         query.apartmentId = { $in: ids.map((a: any) => a._id) };
       }
       if (data.scope === "BUILDING") {
         const { ApartmentModel } = await import("@/modules/properties/model");
-        const ids = await ApartmentModel.find({ buildingId: data.targetId }).select("_id").lean();
+        const ids = await ApartmentModel.find({ buildingId: data.targetId, ...ownerFilter(session) }).select("_id").lean();
         query.apartmentId = { $in: ids.map((a: any) => a._id) };
       }
       const tenancies = await TenancyModel.find(query).lean();
       userIds = tenancies.map((t: any) => String(t.userId));
     }
-    await notifyUsers({ userIds, type: "SMS", title: "Message", body: data.body, sentBy: session.sub, channel: "SMS", sendSms: true });
+    await notifyUsers({ userIds, ownerId: session.sub, type: "SMS", title: "Message", body: data.body, sentBy: session.sub, channel: "SMS", sendSms: true });
     revalidatePath("/admin/messages");
     return ok({ recipients: userIds.length }, `SMS queued for ${userIds.length} recipient(s)`);
   } catch (err) {
@@ -72,7 +77,7 @@ export async function sendSmsAction(_prev: unknown, formData: FormData) {
 }
 
 export async function markNotificationReadAction(formData: FormData) {
-  const session = await getSession();
+  const session = await getCurrentUser();
   if (!session) return;
   const id = String(formData.get("id"));
   await connectDB();
@@ -82,7 +87,7 @@ export async function markNotificationReadAction(formData: FormData) {
 }
 
 export async function markAllReadAction() {
-  const session = await getSession();
+  const session = await getCurrentUser();
   if (!session) return;
   await connectDB();
   await NotificationModel.updateMany({ userId: session.sub, isRead: false }, { isRead: true });

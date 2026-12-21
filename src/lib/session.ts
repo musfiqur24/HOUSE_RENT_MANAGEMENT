@@ -1,32 +1,23 @@
-﻿import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+﻿import { cookies } from "next/headers";
 import { env } from "./env";
+import {
+  SESSION_COOKIE,
+  SESSION_TTL_SECONDS,
+  signSessionToken,
+  verifySessionToken as verifyToken,
+  type SessionPayload,
+} from "./auth-token";
 
-export type SessionPayload = {
-  sub: string;
-  role: "ADMIN" | "SUPER_ADMIN" | "TENANT";
-  name: string;
-  phone: string;
-  tokenVersion: number;
-  tenantProfileId?: string;
-  tenancyId?: string;
-  mustChangePassword: boolean;
-};
+export type { SessionPayload } from "./auth-token";
 
-const COOKIE = "hrms_session";
-const secret = new TextEncoder().encode(env.AUTH_SECRET);
+const COOKIE = SESSION_COOKIE;
 
 export async function createSessionToken(payload: SessionPayload) {
-  return new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(secret);
+  return signSessionToken(payload, env.AUTH_SECRET);
 }
 
 export async function verifySessionToken(token: string) {
-  const { payload } = await jwtVerify(token, secret);
-  return payload as unknown as SessionPayload;
+  return verifyToken(token, env.AUTH_SECRET);
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
@@ -47,7 +38,7 @@ export async function setSessionCookie(token: string) {
     secure: env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: SESSION_TTL_SECONDS,
   });
 }
 

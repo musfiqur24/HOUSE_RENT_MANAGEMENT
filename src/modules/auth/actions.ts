@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { authenticate, changePassword } from "./service";
-import { setSessionCookie, clearSessionCookie, getSession } from "@/lib/session";
+import { setSessionCookie, clearSessionCookie } from "@/lib/session";
+import { getCurrentUser } from "@/lib/current-user";
 import { actionError, ok } from "@/lib/errors";
 
 export async function loginAction(_prev: unknown, formData: FormData) {
@@ -30,7 +31,7 @@ export async function logoutAction() {
 
 export async function changePasswordAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     if (!session) return redirect("/login");
     const input = {
       currentPassword: String(formData.get("currentPassword") ?? ""),
@@ -45,8 +46,4 @@ export async function changePasswordAction(_prev: unknown, formData: FormData) {
     if (err && typeof err === "object" && "digest" in err) throw err;
     return actionError(err);
   }
-}
-
-export async function getCurrentSession() {
-  return getSession();
 }

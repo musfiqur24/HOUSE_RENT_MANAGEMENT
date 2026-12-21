@@ -9,6 +9,7 @@ export function requireAuth(session: SessionPayload | null): asserts session is 
 
 export function requireRole(session: SessionPayload | null, roles: Role[]): asserts session is SessionPayload {
   requireAuth(session);
+  if (session.mustChangePassword) forbidden("You must change your password before continuing");
   if (!roles.includes(session.role)) forbidden();
 }
 

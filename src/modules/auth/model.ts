@@ -11,6 +11,8 @@ const userSchema = new Schema(
     isActive: { type: Boolean, default: true, index: true },
     tokenVersion: { type: Number, default: 0 },
     lastLoginAt: { type: Date },
+    // For ADMIN accounts: the super admin who provisioned the workspace.
+    createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     tenantProfileId: { type: Schema.Types.ObjectId, ref: "TenantProfile" },
     activeTenancyId: { type: Schema.Types.ObjectId, ref: "Tenancy" },
   },

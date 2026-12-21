@@ -16,6 +16,8 @@ notificationSchema.index({ userId: 1, createdAt: -1 });
 
 const announcementSchema = new Schema(
   {
+    // null/absent = platform-wide announcement created by the super admin.
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     title: { type: String, required: true },
     body: { type: String, required: true },
     target: {

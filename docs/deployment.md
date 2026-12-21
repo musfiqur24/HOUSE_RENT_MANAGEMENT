@@ -14,10 +14,10 @@ Copy `.env.example` to `.env.local` for local dev. Set the same values in your d
 | Variable | Required | Purpose / notes |
 |---|---:|---|
 | `MONGODB_URI` | yes | Mongo connection string. Must point to a replica set (e.g. Atlas `mongodb+srv://...` or local rs0). |
-| `AUTH_SECRET` | yes | Long random secret (>=16 chars; use 32+ random bytes in production) for signing session JWTs. |
-| `APP_URL` | yes | Public base URL, e.g. `https://your-domain.example`. Used for callbacks/links. |
-| `CRON_SECRET` | recommended | Shared secret for cron endpoints. Requests must send `Authorization: Bearer <CRON_SECRET>`. |
-| `PAYMENT_WEBHOOK_SECRET` | recommended | HMAC-SHA256 shared secret used to verify `x-webhook-signature` on payment webhooks. |
+| `AUTH_SECRET` | yes | Long random secret (32+ chars in production; the dev default is rejected in production) for signing session JWTs. |
+| `APP_URL` | yes | Public base URL, e.g. `https://your-domain.example`. Used for callbacks/links and CSRF origin checks. |
+| `CRON_SECRET` | required in production | Shared secret for cron endpoints. Requests must send `Authorization: Bearer <CRON_SECRET>`. |
+| `PAYMENT_WEBHOOK_SECRET` | required in production | HMAC-SHA256 shared secret used to verify `x-webhook-signature` on payment webhooks. |
 | `SMS_PROVIDER` | no | `mock` by default; `android` selects the SMS Gateway for Android adapter (see `docs/sms-setup.md`). |
 | `SMS_GATEWAY_URL` | no | Gateway base URL, default `https://api.sms-gate.app/3rdparty/v1`. |
 | `SMS_GATEWAY_USER` / `SMS_GATEWAY_PASS` | for android | Basic-auth credentials from the gateway app Home tab. Server-side only. |
@@ -46,11 +46,11 @@ Copy `.env.example` to `.env.local` for local dev. Set the same values in your d
    ```bash
    npm run dev
    ```
-5. Seed demo data (optional):
+5. Seed the platform account (optional):
    ```bash
    npm run seed
    ```
-   Default demo admin: `01700000000` / `Admin@12345` (override via `SEED_ADMIN_*`).
+   Creates/updates only the super admin: `01700000000` / `Admin@12345` (override via `SEED_ADMIN_*`; change the password in production).
 
 ## Local development (Docker)
 
@@ -116,8 +116,10 @@ Ensure all required env vars are set in the process environment. Run behind HTTP
 
 ### Cron endpoints (Vercel)
 The app exposes cron handlers under `src/app/api/cron/`:
-- `POST /api/cron/generate-invoices` — generates due invoices (idempotent behavior depends on service logic; safe to call on schedule).
+- `GET|POST /api/cron/generate-invoices` — generates due invoices (idempotent; safe to call on schedule).
 - `GET|POST /api/cron/sms-retry` — retries due payment SMS and resets rows stuck in `SENDING` (see `docs/sms-setup.md`).
+
+Both require `Authorization: Bearer <CRON_SECRET>` in production. Without a configured `CRON_SECRET` they fail closed (503 in production, admin session allowed in development).
 
 Configure Vercel Cron (in `vercel.json` or Vercel dashboard) to call the endpoints with an Authorization header:
 
@@ -167,13 +169,14 @@ Example (local/manual test concept):
 
 ## Security checklist
 
-- [ ] Set a strong random `AUTH_SECRET` (do not use the dev default).
+- [ ] Set a strong random `AUTH_SECRET` (32+ chars; the dev default is rejected in production).
 - [ ] Set `CRON_SECRET` and require it on all cron routes.
 - [ ] Set `PAYMENT_WEBHOOK_SECRET` and verify provider webhook signatures.
 - [ ] Set `SMS_WEBHOOK_SECRET` and register SMS webhooks; keep gateway credentials server-side.
 - [ ] Use HTTPS in production; keep session cookies `secure` (automatic when `NODE_ENV=production`).
 - [ ] Use a MongoDB replica set; restrict DB user privileges and network access.
-- [ ] Change seed/demo credentials; never run demo passwords in production.
+- [ ] Set a strong `SEED_ADMIN_PASSWORD`; never run the default password in production.
+- [ ] Run `npm run db:sync-indexes` after deploying schema changes.
 - [ ] Keep `SMS_PROVIDER`/`PAYMENT_PROVIDER` on real, reviewed adapters before accepting real traffic.
 - [ ] Review RBAC on any new server action/route (enforce in proxy + service/action).
 - [ ] Do not expose stack traces or secrets in logs/responses.

@@ -6,8 +6,9 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Home Rental Management",
-  description: "Manage buildings, tenants, rent, and payments.",
+  title: { default: "Rent Manager", template: "%s · Rent Manager" },
+  description: "Multi-tenant property, tenant, rent and payment management.",
+  applicationName: "Rent Manager",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -3,10 +3,17 @@ import { Badge, Card, CardContent, CardHeader, EmptyState, PageTitle } from "@/c
 import { listBuildings } from "@/modules/properties/repository";
 import Link from "next/link";
 import { CreateBuildingForm } from "@/modules/properties/components/create-building-form";
+import { getCurrentUser } from "@/lib/current-user";
+import { listAdmins } from "@/modules/admins/service";
+import { redirect } from "next/navigation";
 
 
 export default async function PropertiesPage() {
-  const buildings = await listBuildings();
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const buildings = await listBuildings(user);
+  const admins = user.role === "SUPER_ADMIN" ? await listAdmins() : [];
+  const adminMap = new Map<string, string>(admins.map((a) => [String(a._id), a.name]));
   return (
     <>
       <PageTitle title="Properties" subtitle="Buildings, floors and apartments" />
@@ -24,7 +31,10 @@ export default async function PropertiesPage() {
                       <p className="mt-1 text-sm text-slate-600">{b.address || "No address"}</p>
                     </CardHeader>
                     <CardContent>
-                      <Badge tone="green">Active</Badge>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="green">Active</Badge>
+                        {adminMap.get(String(b.ownerId)) && <Badge tone="blue">Admin: {adminMap.get(String(b.ownerId))}</Badge>}
+                      </div>
                     </CardContent>
                   </Card>
                 </Link>
@@ -34,7 +44,11 @@ export default async function PropertiesPage() {
         </div>
         <Card>
           <CardHeader><h2 className="font-semibold">Add building</h2></CardHeader>
-          <CardContent><CreateBuildingForm /></CardContent>
+          <CardContent>
+            <CreateBuildingForm
+              admins={user.role === "SUPER_ADMIN" ? admins.map((a) => ({ id: String(a._id), name: a.name, phone: a.phone })) : undefined}
+            />
+          </CardContent>
         </Card>
       </div>
     </>

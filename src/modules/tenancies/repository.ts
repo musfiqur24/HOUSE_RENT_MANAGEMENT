@@ -1,17 +1,18 @@
 ﻿import type { ClientSession } from "mongoose";
 import { connectDB } from "@/lib/db";
+import { ownerFilter, type Viewer } from "@/lib/access";
 import { TenancyModel, TenantProfileModel } from "./model";
 import { ApartmentModel } from "@/modules/properties/model";
 import { UserModel } from "@/modules/auth/model";
 
-export async function listTenantProfiles() {
+export async function listTenantProfiles(viewer?: Viewer) {
   await connectDB();
-  return TenantProfileModel.find().sort({ createdAt: -1 }).lean();
+  return TenantProfileModel.find(viewer ? ownerFilter(viewer) : {}).sort({ createdAt: -1 }).lean();
 }
 
-export async function getTenantProfile(id: string) {
+export async function getTenantProfile(id: string, viewer?: Viewer) {
   await connectDB();
-  return TenantProfileModel.findById(id).lean();
+  return TenantProfileModel.findOne({ _id: id, ...(viewer ? ownerFilter(viewer) : {}) }).lean();
 }
 
 export async function createTenantProfile(data: any, session?: ClientSession) {
@@ -25,14 +26,14 @@ export async function findTenantProfileByPhone(phone: string) {
   return TenantProfileModel.findOne({ phone: phone.trim() }).lean();
 }
 
-export async function listTenancies(filter: Record<string, any> = {}) {
+export async function listTenancies(filter: Record<string, any> = {}, viewer?: Viewer) {
   await connectDB();
-  return TenancyModel.find(filter).sort({ createdAt: -1 }).lean();
+  return TenancyModel.find({ ...filter, ...(viewer ? ownerFilter(viewer) : {}) }).sort({ createdAt: -1 }).lean();
 }
 
-export async function getTenancy(id: string) {
+export async function getTenancy(id: string, viewer?: Viewer) {
   await connectDB();
-  return TenancyModel.findById(id).lean();
+  return TenancyModel.findOne({ _id: id, ...(viewer ? ownerFilter(viewer) : {}) }).lean();
 }
 
 export async function getActiveTenancyForApartment(apartmentId: string) {
@@ -64,12 +65,12 @@ export async function setUserActiveTenancy(userId: string, tenancyId: string | n
   ).lean();
 }
 
-export async function countActiveTenancies() {
+export async function countActiveTenancies(viewer?: Viewer) {
   await connectDB();
-  return TenancyModel.countDocuments({ status: "ACTIVE" });
+  return TenancyModel.countDocuments({ status: "ACTIVE", ...(viewer ? ownerFilter(viewer) : {}) });
 }
 
-export async function countEndedTenancies() {
+export async function countEndedTenancies(viewer?: Viewer) {
   await connectDB();
-  return TenancyModel.countDocuments({ status: "ENDED" });
+  return TenancyModel.countDocuments({ status: "ENDED", ...(viewer ? ownerFilter(viewer) : {}) });
 }

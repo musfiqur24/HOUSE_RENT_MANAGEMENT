@@ -9,6 +9,8 @@ import { maskPhone, normalizePhone } from "@/modules/sms/phone";
 import { listSmsLogs } from "@/modules/sms/repository";
 import { smsLogFilterSchema } from "@/modules/sms/schema";
 import { getSmsHealthWarning } from "@/modules/sms/service";
+import { getCurrentUser } from "@/lib/current-user";
+import { redirect } from "next/navigation";
 
 const RELATED_TYPES = ["PAYMENT", "TEST", "NOTIFICATION", "ANNOUNCEMENT", "SMS"];
 
@@ -66,6 +68,8 @@ export default async function SmsLogPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "SUPER_ADMIN") redirect("/admin/dashboard");
   const raw = await searchParams;
   const flat: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) flat[key] = Array.isArray(value) ? value[0] ?? "" : value ?? "";

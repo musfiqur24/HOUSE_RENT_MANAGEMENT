@@ -2,15 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { actionError, ok } from "@/lib/errors";
-import { getSession } from "@/lib/session";
-import { requireAdmin } from "@/lib/rbac";
+import { getCurrentUser } from "@/lib/current-user";
+import { requireRole } from "@/lib/rbac";
 import { settingsSchema } from "./schema";
 import { updateSettings } from "./service";
 
 export async function updateSettingsAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
-    requireAdmin(session);
+    const session = await getCurrentUser();
+    requireRole(session, ["SUPER_ADMIN"]);
     const data = settingsSchema.parse({
       orgName: formData.get("orgName"),
       currency: formData.get("currency"),

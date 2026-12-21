@@ -6,11 +6,13 @@ import { getCurrentUser } from "@/lib/current-user";
 import { formatMoney } from "@/lib/money";
 import { GenerateInvoiceForm } from "@/modules/billing/components/generate-invoice-form";
 import { issueInvoiceAction } from "@/modules/billing/actions";
+import { redirect } from "next/navigation";
 
 
 export default async function BillingPage() {
-  const [invoices, tenancies] = await Promise.all([listInvoices(), listTenancies()]);
-  const profileNames = new Map<string, string>();
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const [invoices, tenancies] = await Promise.all([listInvoices({}, user), listTenancies({}, user)]);
   const active = tenancies.filter((t: any) => t.status === "ACTIVE");
   return (
     <>

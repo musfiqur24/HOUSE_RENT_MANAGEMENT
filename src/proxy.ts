@@ -1,22 +1,30 @@
 ﻿import { NextResponse, type NextRequest } from "next/server";
-import { jwtVerify } from "jose";
+import { resolveAuthSecret, SESSION_COOKIE, verifySessionToken, type SessionPayload } from "@/lib/auth-token";
 
-const COOKIE = "hrms_session";
-const secret = new TextEncoder().encode(process.env.AUTH_SECRET || "dev-secret-change-me-please-123456");
-
-async function readSession(req: NextRequest) {
-  const token = req.cookies.get(COOKIE)?.value;
+async function readSession(req: NextRequest): Promise<SessionPayload | null> {
+  const token = req.cookies.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret);
-    return payload as any;
+    return await verifySessionToken(token, process.env.AUTH_SECRET);
   } catch {
     return null;
   }
 }
 
+/** Routes that are only for the platform owner (defense in depth; pages also check the DB role). */
+const SUPER_ADMIN_ONLY = ["/admin/admins", "/admin/sms", "/admin/settings"];
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  try {
+    // Fail closed in production when AUTH_SECRET is missing/weak.
+    resolveAuthSecret(process.env.AUTH_SECRET);
+  } catch (error) {
+    console.error("[proxy] auth configuration error:", error instanceof Error ? error.message : error);
+    return new NextResponse("Authentication is misconfigured", { status: 500 });
+  }
+
   const session = await readSession(request);
 
   const isAuthPage = pathname.startsWith("/login") || pathname.startsWith("/change-password");
@@ -42,6 +50,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/portal/dashboard", request.url));
   }
   if (isPortal && session && session.role !== "TENANT") {
+    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+  }
+  if (isAdmin && session && session.role !== "SUPER_ADMIN" && SUPER_ADMIN_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return NextResponse.redirect(new URL("/admin/dashboard", request.url));
   }
 

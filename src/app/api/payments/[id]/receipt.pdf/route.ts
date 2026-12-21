@@ -1,7 +1,6 @@
 import { getCurrentUser } from "@/lib/current-user";
 import { AppError } from "@/lib/errors";
-import { generateReceiptPdf } from "@/lib/pdf";
-import { requireAdmin } from "@/lib/rbac";
+import { generateReceiptPdf } from "@/lib/pdf";import { requireAdmin } from "@/lib/rbac";
 import { getPayment } from "@/modules/payments/repository";
 import { connectDB } from "@/lib/db";
 import { ApartmentModel } from "@/modules/properties/model";
@@ -16,7 +15,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     const user = await getCurrentUser();
     if (!user) throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
     const { id } = await ctx.params;
-    const payment: any = await getPayment(id);
+    // Admins only get their own workspace's payments; tenants are checked below.
+    const payment: any = await getPayment(id, user.role === "TENANT" ? undefined : user);
     if (!payment) throw new AppError("Payment not found", 404, "NOT_FOUND");
     if (user.role === "TENANT" && String(payment.tenancyId) !== user.tenancyId) {
       throw new AppError("Forbidden", 403, "FORBIDDEN");
@@ -46,7 +46,11 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
         "Cache-Control": "no-store",
       },
     });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message || "Failed to generate PDF" }), { status: err.status || 500 });
+  } catch (err: unknown) {
+    if (err instanceof AppError) {
+      return new Response(JSON.stringify({ error: err.message }), { status: err.status });
+    }
+    console.error("[payment-receipt-pdf] failed", err);
+    return new Response(JSON.stringify({ error: "Failed to generate receipt" }), { status: 500 });
   }
 }

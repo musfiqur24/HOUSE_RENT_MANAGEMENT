@@ -1,5 +1,6 @@
 ﻿import { connectDB } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { assertOwner, type Viewer } from "@/lib/access";
 import { toMinor } from "@/lib/money";
 import { monthKey } from "@/lib/utils";
 import { TenancyModel } from "@/modules/tenancies/model";
@@ -22,10 +23,11 @@ function rentForPeriod(tenancy: any, period: string) {
 }
 
 /** Generates a draft invoice for a tenancy/month. Idempotent on (tenancyId, period). */
-export async function generateInvoice(input: { tenancyId: string; period?: string; actorId?: string; variableAmounts?: Record<string, number> }) {
+export async function generateInvoice(input: { tenancyId: string; period?: string; actorId?: string; variableAmounts?: Record<string, number>; viewer?: Viewer }) {
   await connectDB();
   const tenancy = await TenancyModel.findById(input.tenancyId).lean();
   if (!tenancy) throw new AppError("Tenancy not found", 404, "NOT_FOUND");
+  if (input.viewer) assertOwner(input.viewer, (tenancy as any).ownerId);
 
   const period = input.period || monthKey(new Date());
   const existing = await InvoiceModel.findOne({ tenancyId: input.tenancyId, period }).lean();
@@ -45,6 +47,7 @@ export async function generateInvoice(input: { tenancyId: string; period?: strin
   const dueDate = new Date(Date.UTC(y, m - 1, Math.min(tenancy.dueDay || 10, 28)));
 
   const invoice = await InvoiceModel.create({
+    ownerId: (tenancy as any).ownerId,
     tenancyId: input.tenancyId,
     apartmentId: tenancy.apartmentId,
     period,
@@ -59,22 +62,23 @@ export async function generateInvoice(input: { tenancyId: string; period?: strin
     invoiceNo: `${period}-${String(tenancy._id).slice(-6).toUpperCase()}`,
   });
   if (input.actorId) {
-    await writeAudit({ actorId: input.actorId, action: "invoice.generate", entityType: "Invoice", entityId: String(invoice._id), after: { period, total: subtotal } });
+    await writeAudit({ ownerId: (tenancy as any).ownerId ? String((tenancy as any).ownerId) : undefined, actorId: input.actorId, action: "invoice.generate", entityType: "Invoice", entityId: String(invoice._id), after: { period, total: subtotal } });
   }
   return { invoice, created: true };
 }
 
 /** Issues a draft invoice, locking its line items and notifying the tenant. */
-export async function issueInvoice(actorId: string, invoiceId: string) {
+export async function issueInvoice(actorId: string, invoiceId: string, viewer?: Viewer) {
   await connectDB();
   const invoice = await InvoiceModel.findById(invoiceId);
   if (!invoice) throw new AppError("Invoice not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, (invoice as any).ownerId);
   if (invoice.status !== "DRAFT") throw new AppError("Only draft invoices can be issued", 409, "INVALID_STATUS");
   const before = { status: invoice.status };
   invoice.status = "ISSUED";
   invoice.issuedAt = new Date();
   await invoice.save();
-  await writeAudit({ actorId, action: "invoice.issue", entityType: "Invoice", entityId: String(invoice._id), before, after: { status: "ISSUED" } });
+  await writeAudit({ ownerId: (invoice as any).ownerId ? String((invoice as any).ownerId) : undefined, actorId, action: "invoice.issue", entityType: "Invoice", entityId: String(invoice._id), before, after: { status: "ISSUED" } });
 
   const tenancy = await TenancyModel.findById(invoice.tenancyId).lean();
   if (tenancy) {
@@ -90,10 +94,11 @@ export async function issueInvoice(actorId: string, invoiceId: string) {
 }
 
 /** Records a variable utility amount on a draft invoice. */
-export async function setVariableAmount(actorId: string, invoiceId: string, name: string, amountMinor: number) {
+export async function setVariableAmount(actorId: string, invoiceId: string, name: string, amountMinor: number, viewer?: Viewer) {
   await connectDB();
   const invoice = await InvoiceModel.findById(invoiceId);
   if (!invoice || invoice.status !== "DRAFT") throw new AppError("Draft invoice not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, (invoice as any).ownerId);
   const line = invoice.lineItems.find((l: any) => l.name === name);
   if (!line) throw new AppError("Charge not found", 404, "NOT_FOUND");
   line.amount = amountMinor;
@@ -106,10 +111,11 @@ export async function setVariableAmount(actorId: string, invoiceId: string, name
 }
 
 /** Applies a discount/adjustment to a draft invoice. Negative means discount. */
-export async function applyAdjustment(actorId: string, invoiceId: string, amountMinor: number, note: string) {
+export async function applyAdjustment(actorId: string, invoiceId: string, amountMinor: number, note: string, viewer?: Viewer) {
   await connectDB();
   const invoice = await InvoiceModel.findById(invoiceId);
   if (!invoice || invoice.status !== "DRAFT") throw new AppError("Draft invoice not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, (invoice as any).ownerId);
   const before = { adjustments: invoice.adjustments };
   invoice.adjustments = amountMinor;
   invoice.lineItems.push({ name: `Adjustment: ${note || "note"}`, amount: amountMinor, type: "ADJUSTMENT" });

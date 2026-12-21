@@ -7,5 +7,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   requireAdmin(user);
-  return <AdminShell userName={user.name}>{children}</AdminShell>;
+  return <AdminShell userName={user.name} role={user.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ADMIN"}>{children}</AdminShell>;
 }

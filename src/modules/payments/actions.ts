@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionError, ok } from "@/lib/errors";
-import { getSession } from "@/lib/session";
+import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin, requireTenant } from "@/lib/rbac";
 import { toMinor } from "@/lib/money";
 import { manualPaymentSchema, claimPaymentSchema } from "./schema";
@@ -10,7 +10,7 @@ import { recordPayment, approveClaim, reversePayment } from "./service";
 
 export async function recordManualPaymentAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const data = manualPaymentSchema.parse({
       tenancyId: formData.get("tenancyId"),
@@ -31,6 +31,7 @@ export async function recordManualPaymentAction(_prev: unknown, formData: FormDa
       recordedBy: session.sub,
       source: "ADMIN",
       note: data.note || undefined,
+      viewer: session,
     });
     revalidatePath("/admin/payments");
     revalidatePath("/admin/billing");
@@ -42,7 +43,7 @@ export async function recordManualPaymentAction(_prev: unknown, formData: FormDa
 
 export async function submitPaymentClaimAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireTenant(session);
     const data = claimPaymentSchema.parse({
       amount: formData.get("amount"),
@@ -68,9 +69,9 @@ export async function submitPaymentClaimAction(_prev: unknown, formData: FormDat
 
 export async function approveClaimAction(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
-    await approveClaim(session.sub, String(formData.get("paymentId")));
+    await approveClaim(session.sub, String(formData.get("paymentId")), session);
     revalidatePath("/admin/payments");
   } catch (err) {
     console.error(err);
@@ -79,12 +80,13 @@ export async function approveClaimAction(formData: FormData) {
 
 export async function rejectClaimAction(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const { connectDB } = await import("@/lib/db");
     const { PaymentModel } = await import("@/modules/billing/model");
+    const { ownerFilter } = await import("@/lib/access");
     await connectDB();
-    const payment = await PaymentModel.findByIdAndUpdate(String(formData.get("paymentId")), { status: "REJECTED", approvedBy: session.sub }, { new: true }).lean();
+    const payment = await PaymentModel.findOneAndUpdate({ _id: String(formData.get("paymentId")), ...ownerFilter(session) }, { status: "REJECTED", approvedBy: session.sub }, { new: true }).lean();
     if (payment) {
       const { TenancyModel } = await import("@/modules/tenancies/model");
       const { notifyUsers } = await import("@/modules/notifications/service");
@@ -99,9 +101,9 @@ export async function rejectClaimAction(formData: FormData) {
 
 export async function reversePaymentFormAction(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
-    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"));
+    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"), session);
     revalidatePath("/admin/payments");
   } catch (err) {
     console.error(err);
@@ -110,9 +112,9 @@ export async function reversePaymentFormAction(formData: FormData) {
 
 export async function reversePaymentAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
-    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"));
+    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"), session);
     revalidatePath("/admin/payments");
     return ok(undefined, "Payment reversed");
   } catch (err) {

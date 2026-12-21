@@ -1,17 +1,20 @@
 ﻿export const dynamic = "force-dynamic";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
 import { getBuilding, listApartments, listFloors } from "@/modules/properties/repository";
 import { CreateFloorForm } from "@/modules/properties/components/create-floor-form";
 import { BulkGenerateForm, CreateApartmentForm } from "@/modules/properties/components/apartment-forms";
+import { getCurrentUser } from "@/lib/current-user";
 import { cn } from "@/lib/utils";
 
 
 export default async function BuildingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const building = await getBuilding(id);
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const building = await getBuilding(id, user);
   if (!building) notFound();
-  const [floors, apartments] = await Promise.all([listFloors(id), listApartments({ buildingId: id })]);
+  const [floors, apartments] = await Promise.all([listFloors(id, user), listApartments({ buildingId: id }, user)]);
 
   const tone = (status: string) => status === "OCCUPIED" ? "red" : status === "MAINTENANCE" ? "amber" : "green";
 

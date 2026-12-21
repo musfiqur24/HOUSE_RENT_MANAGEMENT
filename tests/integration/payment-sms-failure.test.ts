@@ -42,8 +42,10 @@ describe("payment flow is independent of SMS delivery", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("records and allocates the payment even when the SMS provider fails", async () => {
+    const tenancyDoc = { _id: "ten1", apartmentId: "apt1" };
     mocks.tenancyFindById.mockReturnValue({
-      session: () => ({ lean: vi.fn().mockResolvedValue({ _id: "ten1", apartmentId: "apt1" }) }),
+      lean: vi.fn().mockResolvedValue(tenancyDoc),
+      session: () => ({ lean: vi.fn().mockResolvedValue(tenancyDoc) }),
     });
     mocks.counterFindOneAndUpdate.mockResolvedValue({ seq: 1 });
     const payment = {
@@ -55,7 +57,10 @@ describe("payment flow is independent of SMS delivery", () => {
       save: vi.fn().mockResolvedValue(undefined),
     };
     mocks.paymentCreate.mockResolvedValue(payment);
-    mocks.invoiceFind.mockReturnValue({ session: () => ({ sort: vi.fn().mockResolvedValue([]) }) });
+    mocks.invoiceFind.mockReturnValue({
+      sort: vi.fn().mockResolvedValue([]),
+      session: () => ({ sort: vi.fn().mockResolvedValue([]) }),
+    });
     mocks.paymentFindByIdAndUpdate.mockResolvedValue({});
     mocks.queuePaymentReceivedSms.mockRejectedValue(new Error("SMS gateway is down"));
 

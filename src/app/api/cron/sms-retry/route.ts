@@ -2,14 +2,15 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
-import { getSession } from "@/lib/session";
+import { getCurrentUser } from "@/lib/current-user";
 import { retryDueSms } from "@/modules/sms/service";
 
 async function isAuthorized(request: Request) {
   const auth = request.headers.get("authorization");
   if (env.CRON_SECRET) return auth === `Bearer ${env.CRON_SECRET}`;
+  if (process.env.NODE_ENV === "production") return false; // fail closed: no secret in production
   // No cron secret configured (local dev): allow an admin session instead.
-  const session = await getSession();
+  const session = await getCurrentUser();
   return Boolean(session && ["ADMIN", "SUPER_ADMIN"].includes(session.role));
 }
 

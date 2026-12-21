@@ -1,50 +1,79 @@
 ﻿import { connectDB } from "@/lib/db";
+import { notFound } from "@/lib/errors";
+import { ownerFilter, type Viewer } from "@/lib/access";
 import { ApartmentModel, BuildingModel, FloorModel } from "./model";
 
-export async function listBuildings() {
+/**
+ * Properties are owned by an admin. Every admin-facing caller passes the
+ * viewer so queries are scoped to that admin's workspace; the super admin sees
+ * everything. Internal/tenant callers may omit the viewer because access has
+ * already been resolved through the tenant's tenancy.
+ */
+
+export async function listBuildings(viewer?: Viewer) {
   await connectDB();
-  return BuildingModel.find({ isArchived: { $ne: true } }).sort({ createdAt: -1 }).lean();
+  return BuildingModel.find({ isArchived: { $ne: true }, ...(viewer ? ownerFilter(viewer) : {}) })
+    .sort({ createdAt: -1 })
+    .lean();
 }
 
-export async function getBuilding(id: string) {
+export async function getBuilding(id: string, viewer?: Viewer) {
   await connectDB();
-  return BuildingModel.findById(id).lean();
+  return BuildingModel.findOne({ _id: id, ...(viewer ? ownerFilter(viewer) : {}) }).lean();
 }
 
-export async function createBuilding(data: { name: string; address?: string; notes?: string }) {
-  await connectDB();
-  return BuildingModel.create(data);
+export async function getBuildingOrThrow(id: string, viewer?: Viewer) {
+  const building = await getBuilding(id, viewer);
+  if (!building) notFound("Building not found");
+  return building;
 }
 
-export async function listFloors(buildingId: string) {
+export async function createBuilding(viewer: Viewer, data: { name: string; address?: string; notes?: string }, ownerId?: string) {
   await connectDB();
-  return FloorModel.find({ buildingId }).sort({ order: 1, label: 1 }).lean();
+  return BuildingModel.create({ ...data, ownerId: ownerId || viewer.sub });
 }
 
-export async function createFloor(data: { buildingId: string; label: string; order: number }) {
+export async function listFloors(buildingId: string, viewer?: Viewer) {
   await connectDB();
-  return FloorModel.create(data);
+  return FloorModel.find({ buildingId, ...(viewer ? ownerFilter(viewer) : {}) }).sort({ order: 1, label: 1 }).lean();
 }
 
-export async function listApartments(filter: { buildingId?: string; floorId?: string }) {
+export async function createFloor(viewer: Viewer, data: { buildingId: string; label: string; order: number }) {
   await connectDB();
-  const q: Record<string, unknown> = { isArchived: { $ne: true } };
+  const building = await getBuildingOrThrow(data.buildingId, viewer);
+  return FloorModel.create({ ...data, ownerId: building.ownerId });
+}
+
+export async function getFloor(id: string, viewer?: Viewer) {
+  await connectDB();
+  return FloorModel.findOne({ _id: id, ...(viewer ? ownerFilter(viewer) : {}) }).lean();
+}
+
+export async function listApartments(filter: { buildingId?: string; floorId?: string }, viewer?: Viewer) {
+  await connectDB();
+  const q: Record<string, unknown> = { isArchived: { $ne: true }, ...(viewer ? ownerFilter(viewer) : {}) };
   if (filter.buildingId) q.buildingId = filter.buildingId;
   if (filter.floorId) q.floorId = filter.floorId;
   return ApartmentModel.find(q).sort({ unitCode: 1 }).lean();
 }
 
-export async function createApartment(data: any) {
+export async function getApartment(id: string, viewer?: Viewer) {
   await connectDB();
-  return ApartmentModel.create(data);
+  return ApartmentModel.findOne({ _id: id, ...(viewer ? ownerFilter(viewer) : {}) }).lean();
 }
 
-export async function countApartments(buildingId: string) {
+export async function createApartment(viewer: Viewer, data: any) {
   await connectDB();
-  return ApartmentModel.countDocuments({ buildingId, isArchived: { $ne: true } });
+  const building = await getBuildingOrThrow(String(data.buildingId), viewer);
+  return ApartmentModel.create({ ...data, ownerId: building.ownerId });
 }
 
-export async function countOccupied(buildingId: string) {
+export async function countApartments(buildingId: string, viewer?: Viewer) {
   await connectDB();
-  return ApartmentModel.countDocuments({ buildingId, status: "OCCUPIED", isArchived: { $ne: true } });
+  return ApartmentModel.countDocuments({ buildingId, isArchived: { $ne: true }, ...(viewer ? ownerFilter(viewer) : {}) });
+}
+
+export async function countOccupied(buildingId: string, viewer?: Viewer) {
+  await connectDB();
+  return ApartmentModel.countDocuments({ buildingId, status: "OCCUPIED", isArchived: { $ne: true }, ...(viewer ? ownerFilter(viewer) : {}) });
 }

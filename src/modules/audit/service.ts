@@ -4,6 +4,7 @@ import { AuditLogModel } from "./model";
 
 export async function writeAudit(
   entry: {
+    ownerId?: string;
     actorId?: string;
     action: string;
     entityType: string;

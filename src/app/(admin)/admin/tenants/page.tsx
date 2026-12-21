@@ -1,16 +1,24 @@
 export const dynamic = "force-dynamic";
 import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
-import { listTenancies, listApartmentHistory, listTenantProfiles } from "@/modules/tenancies/repository";
+import { listTenancies, listTenantProfiles } from "@/modules/tenancies/repository";
 import { listApartments } from "@/modules/properties/repository";
+import { getCurrentUser } from "@/lib/current-user";
+import { listAdmins } from "@/modules/admins/service";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 
 
 export default async function TenantsPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
   const [tenancies, apartments, profiles] = await Promise.all([
-    listTenancies(),
-    listApartments({}),
-    listTenantProfiles(),
+    listTenancies({}, user),
+    listApartments({}, user),
+    listTenantProfiles(user),
   ]);
+  const adminMap = new Map<string, string>(
+    (user.role === "SUPER_ADMIN" ? await listAdmins() : []).map((a) => [String(a._id), a.name])
+  );
   const apartmentMap = new Map<string, any>(apartments.map((a: any) => [String(a._id), a]));
   const profileMap = new Map<string, any>(profiles.map((p: any) => [String(p._id), p]));
   const vacantApartments = apartments.filter((a: any) => a.status === "VACANT");
@@ -40,6 +48,9 @@ export default async function TenantsPage() {
                           <p className="mt-1 text-sm text-slate-600">
                             {apartment?.unitCode || "Unit"} · {profile?.phone || ""} · Started {new Date(t.startDate).toLocaleDateString()}
                           </p>
+                          {adminMap.get(String(t.ownerId)) && (
+                            <p className="mt-1 text-xs font-medium text-brand-700">Admin: {adminMap.get(String(t.ownerId))}</p>
+                          )}
                         </div>
                         <span className="text-sm font-medium text-slate-900">{(t.monthlyRent / 100).toFixed(2)}/mo</span>
                       </CardContent>

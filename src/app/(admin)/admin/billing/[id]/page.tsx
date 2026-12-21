@@ -1,15 +1,18 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageTitle, Card, CardContent, CardHeader, Badge } from "@/components/ui/primitives";
 import { getInvoice } from "@/modules/billing/repository";
 import { issueInvoiceAction } from "@/modules/billing/actions";
 import { VariableAmountForm, AdjustmentForm } from "@/modules/billing/components/invoice-forms";
+import { getCurrentUser } from "@/lib/current-user";
 import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const invoice: any = await getInvoice(id);
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const invoice: any = await getInvoice(id, user);
   if (!invoice) notFound();
   return (
     <>

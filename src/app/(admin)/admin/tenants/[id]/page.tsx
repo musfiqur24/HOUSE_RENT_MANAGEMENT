@@ -1,24 +1,27 @@
 ﻿export const dynamic = "force-dynamic";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
 import { getTenancy, listApartmentHistory, getTenantProfile } from "@/modules/tenancies/repository";
 import { getBuilding } from "@/modules/properties/repository";
 import { ApartmentModel } from "@/modules/properties/model";
 import { connectDB } from "@/lib/db";
+import { getCurrentUser } from "@/lib/current-user";
 import { EndTenancyForm, UpdateLeaseForm } from "@/modules/tenancies/components/tenancy-forms";
 
 
 export default async function TenantDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const tenancy = await getTenancy(id);
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const tenancy = await getTenancy(id, user);
   if (!tenancy) notFound();
   const [profile, history] = await Promise.all([
-    getTenantProfile(String((tenancy as any).tenantProfileId)),
+    getTenantProfile(String((tenancy as any).tenantProfileId), user),
     listApartmentHistory(String((tenancy as any).apartmentId)),
   ]);
   await connectDB();
   const apartment = await ApartmentModel.findById((tenancy as any).apartmentId).lean();
-  const building = apartment ? await getBuilding(String((apartment as any).buildingId)) : null;
+  const building = apartment ? await getBuilding(String((apartment as any).buildingId), user) : null;
 
   return (
     <>

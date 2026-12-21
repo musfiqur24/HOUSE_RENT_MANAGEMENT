@@ -5,6 +5,7 @@ export type SmsStatus = (typeof SMS_STATUSES)[number];
 
 const smsLogSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     to: { type: String, required: true, index: true },
     body: { type: String, required: true },
     status: { type: String, enum: SMS_STATUSES, default: "QUEUED", index: true },

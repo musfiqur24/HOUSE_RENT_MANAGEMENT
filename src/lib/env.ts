@@ -6,7 +6,7 @@ const envSchema = z.object({
   APP_URL: z.string().url().default("http://localhost:3000"),
   SEED_ADMIN_PHONE: z.string().default("01700000000"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default("Admin@12345"),
-  SEED_ADMIN_NAME: z.string().default("Property Admin"),
+  SEED_ADMIN_NAME: z.string().default("Super Admin"),
   SMS_PROVIDER: z.enum(["mock", "android"]).default("mock"),
   SMS_GATEWAY_URL: z.string().url().default("https://api.sms-gate.app/3rdparty/v1"),
   SMS_GATEWAY_USER: z.string().optional(),
@@ -23,7 +23,7 @@ const envSchema = z.object({
 
 const parsed = envSchema.safeParse({
   MONGODB_URI: process.env.MONGODB_URI,
-  AUTH_SECRET: process.env.AUTH_SECRET,
+  AUTH_SECRET: process.env.AUTH_SECRET || undefined,
   APP_URL: process.env.APP_URL,
   SEED_ADMIN_PHONE: process.env.SEED_ADMIN_PHONE,
   SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD,

@@ -20,7 +20,7 @@ export default async function TenantDashboard() {
   const next = invoices.sort((a: any, b: any) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())[0];
   await connectDB();
   const lastPayment = await PaymentModel.findOne({ tenancyId: user.tenancyId, status: "CONFIRMED" }).sort({ paidAt: -1 }).lean();
-  const announcements = await listAnnouncementsForTenant({ apartmentId: String((tenancy as any).apartmentId), startDate: new Date((tenancy as any).startDate) });
+  const announcements = await listAnnouncementsForTenant({ apartmentId: String((tenancy as any).apartmentId), startDate: new Date((tenancy as any).startDate), ownerId: (tenancy as any).ownerId ? String((tenancy as any).ownerId) : undefined });
 
   return (
     <>

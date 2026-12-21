@@ -6,6 +6,12 @@ import { createSessionToken, type SessionPayload } from "@/lib/session";
 import { UserModel } from "./model";
 import { loginSchema, changePasswordSchema } from "./schema";
 
+/**
+ * A valid bcrypt hash used only to equalize timing when the phone number does
+ * not exist, so login cannot be used to enumerate accounts.
+ */
+const DUMMY_PASSWORD_HASH = "$2b$12$qU3HLVIAtV9erhNpUzrbCuw6roDl5.0kmvPuiuLwwQIZHCozbh0Sa";
+
 export async function authenticate(input: unknown) {
   const data = loginSchema.parse(input);
   const limitKey = `login:${data.phone.trim()}`;
@@ -14,9 +20,10 @@ export async function authenticate(input: unknown) {
   }
   await connectDB();
   const user = await UserModel.findOne({ phone: data.phone.trim() });
-  if (!user || !user.isActive) throw new AppError("Invalid phone or password", 401, "INVALID_CREDENTIALS");
-  const ok = await verifyPassword(data.password, user.passwordHash);
-  if (!ok) throw new AppError("Invalid phone or password", 401, "INVALID_CREDENTIALS");
+  const passwordOk = await verifyPassword(data.password, user?.passwordHash || DUMMY_PASSWORD_HASH);
+  if (!user || !user.isActive || !passwordOk) {
+    throw new AppError("Invalid phone or password", 401, "INVALID_CREDENTIALS");
+  }
 
   user.lastLoginAt = new Date();
   await user.save();
@@ -61,21 +68,4 @@ export async function changePassword(userId: string, tokenVersion: number, input
   };
   const token = await createSessionToken(payload);
   return { token, payload };
-}
-
-export async function getFreshSessionPayload(userId: string) {
-  await connectDB();
-  const user = await UserModel.findById(userId).lean();
-  if (!user || !user.isActive) return null;
-  const payload: SessionPayload = {
-    sub: String(user._id),
-    role: user.role,
-    name: user.name,
-    phone: user.phone,
-    tokenVersion: user.tokenVersion ?? 0,
-    tenantProfileId: user.tenantProfileId ? String(user.tenantProfileId) : undefined,
-    tenancyId: user.activeTenancyId ? String(user.activeTenancyId) : undefined,
-    mustChangePassword: !!user.mustChangePassword,
-  };
-  return payload;
 }

@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("@/lib/session", () => ({ getSession: mocks.getSession }));
+// Actions authorize through the DB-validated current user, not the raw JWT.
+vi.mock("@/lib/current-user", () => ({ getCurrentUser: mocks.getSession }));
 vi.mock("@/lib/db", () => ({ connectDB: mocks.connectDB }));
 vi.mock("@/modules/audit/service", () => ({ writeAudit: mocks.writeAudit }));
 vi.mock("@/modules/tenancies/model", () => ({

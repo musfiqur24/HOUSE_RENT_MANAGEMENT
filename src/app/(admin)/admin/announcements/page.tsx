@@ -3,11 +3,16 @@ import { PageTitle, Card, CardContent, CardHeader, EmptyState } from "@/componen
 import { connectDB } from "@/lib/db";
 import { AnnouncementModel } from "@/modules/notifications/model";
 import { CreateAnnouncementForm } from "@/modules/notifications/components/create-announcement-form";
+import { getCurrentUser } from "@/lib/current-user";
+import { ownerFilter } from "@/lib/access";
+import { redirect } from "next/navigation";
 
 
 export default async function AdminAnnouncementsPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
   await connectDB();
-  const list = await AnnouncementModel.find().sort({ createdAt: -1 }).lean();
+  const list = await AnnouncementModel.find(ownerFilter(user)).sort({ createdAt: -1 }).lean();
   return (
     <>
       <PageTitle title="Announcements" subtitle="Post notices to tenants" />

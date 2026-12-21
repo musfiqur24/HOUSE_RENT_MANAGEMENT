@@ -1,4 +1,5 @@
 ﻿import { connectDB } from "@/lib/db";
+import { ownerFilter, type Viewer } from "@/lib/access";
 import { getSmsProvider } from "@/integrations/sms/provider";
 import { normalizePhone } from "@/modules/sms/phone";
 import { AnnouncementModel, NotificationModel, SmsLogModel } from "./model";
@@ -7,10 +8,12 @@ import { TenantProfileModel } from "@/modules/tenancies/model";
 import { UserModel } from "@/modules/auth/model";
 import { ApartmentModel, FloorModel } from "@/modules/properties/model";
 
-/** Creates notifications for all admin/super-admin users. */
-export async function notifyAdmins(input: { type: string; title: string; body: string; link?: string; sentBy?: string; sendSms?: boolean }) {
+/** Creates notifications for the owning admin (or all admins when no owner is given). */
+export async function notifyAdmins(input: { ownerId?: string; type: string; title: string; body: string; link?: string; sentBy?: string; sendSms?: boolean }) {
   await connectDB();
-  const admins = await UserModel.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, isActive: true }).select("_id").lean();
+  const query: Record<string, unknown> = { role: { $in: ["ADMIN", "SUPER_ADMIN"] }, isActive: true };
+  if (input.ownerId) query._id = input.ownerId;
+  const admins = await UserModel.find(query).select("_id").lean();
   await notifyUsers({ userIds: admins.map((a: any) => String(a._id)), ...input });
 }
 
@@ -23,6 +26,7 @@ export async function notifyUsers(input: {
   link?: string;
   channel?: "IN_APP" | "SMS" | "EMAIL" | "PUSH";
   sentBy?: string;
+  ownerId?: string;
   sendSms?: boolean;
 }) {
   await connectDB();
@@ -42,11 +46,12 @@ export async function notifyUsers(input: {
       const body = `${input.title}: ${input.body}`;
       const to = normalizePhone(u.phone);
       if (!to) {
-        await SmsLogModel.create({ to: u.phone, body, status: "FAILED", lastError: "Invalid phone number", sentBy: input.sentBy, relatedType: input.type });
+        await SmsLogModel.create({ ownerId: input.ownerId, to: u.phone, body, status: "FAILED", lastError: "Invalid phone number", sentBy: input.sentBy, relatedType: input.type });
         continue;
       }
       const result = await provider.send({ to, text: body });
       await SmsLogModel.create({
+        ownerId: input.ownerId,
         to,
         body,
         status: result.ok ? "SENT" : "FAILED",
@@ -62,29 +67,36 @@ export async function notifyUsers(input: {
 }
 
 /** Returns apartment IDs targeted by an announcement target definition. */
-async function resolveTargetApartments(target: { type: string; ids: string[] }) {
+async function resolveTargetApartments(target: { type: string; ids: string[] }, viewer?: Viewer) {
+  const scope = viewer ? ownerFilter(viewer) : {};
   if (target.type === "ALL") {
-    const all = await ApartmentModel.find({ isArchived: { $ne: true } }).select("_id").lean();
+    const all = await ApartmentModel.find({ isArchived: { $ne: true }, ...scope }).select("_id").lean();
     return all.map((a: any) => String(a._id));
   }
-  if (target.type === "APARTMENTS") return target.ids.map(String);
+  if (target.type === "APARTMENTS") {
+    const units = await ApartmentModel.find({ _id: { $in: target.ids }, ...scope }).select("_id").lean();
+    return units.map((a: any) => String(a._id));
+  }
   if (target.type === "FLOOR") {
-    const units = await ApartmentModel.find({ floorId: { $in: target.ids } }).select("_id").lean();
+    const units = await ApartmentModel.find({ floorId: { $in: target.ids }, ...scope }).select("_id").lean();
     return units.map((a: any) => String(a._id));
   }
   if (target.type === "BUILDING") {
-    const units = await ApartmentModel.find({ buildingId: { $in: target.ids } }).select("_id").lean();
+    const units = await ApartmentModel.find({ buildingId: { $in: target.ids }, ...scope }).select("_id").lean();
     return units.map((a: any) => String(a._id));
   }
   return [];
 }
 
 /** Publishes an announcement, creates in-app notifications for currently active targeted tenants. */
-export async function createAnnouncement(actorId: string, input: any) {
+export async function createAnnouncement(actorId: string, input: any, viewer?: Viewer) {
   await connectDB();
   const publishAt = input.publishAt ? new Date(input.publishAt) : new Date();
   const ids = input.targetIds ? input.targetIds.split(",").map((s: string) => s.trim()).filter(Boolean) : [];
+  // Admins post inside their own workspace; super-admin announcements are platform-wide.
+  const ownerId = viewer && viewer.role !== "SUPER_ADMIN" ? viewer.sub : undefined;
   const announcement = await AnnouncementModel.create({
+    ownerId,
     title: input.title,
     body: input.body,
     target: { type: input.targetType, ids },
@@ -94,8 +106,8 @@ export async function createAnnouncement(actorId: string, input: any) {
     sendSms: !!input.sendSms,
   });
 
-  const apartmentIds = await resolveTargetApartments({ type: input.targetType, ids });
-  const activeTenancies = await TenancyModel.find({ status: "ACTIVE", apartmentId: { $in: apartmentIds } }).lean();
+  const apartmentIds = await resolveTargetApartments({ type: input.targetType, ids }, viewer);
+  const activeTenancies = await TenancyModel.find({ status: "ACTIVE", apartmentId: { $in: apartmentIds }, ...(viewer ? ownerFilter(viewer) : {}) }).lean();
   await notifyUsers({
     userIds: activeTenancies.map((t: any) => String(t.userId)),
     type: "ANNOUNCEMENT",
@@ -109,11 +121,14 @@ export async function createAnnouncement(actorId: string, input: any) {
 }
 
 /** Tenant-visible announcements: targeted to their apartment and published during active tenancy. */
-export async function listAnnouncementsForTenant(tenancy: { apartmentId: string; startDate: Date }) {
+export async function listAnnouncementsForTenant(tenancy: { apartmentId: string; startDate: Date; ownerId?: string }) {
   await connectDB();
   const all = await AnnouncementModel.find({
     publishAt: { $lte: new Date() },
-    $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gte: new Date() } }],
+    $and: [
+      ...(tenancy.ownerId ? [{ $or: [{ ownerId: tenancy.ownerId }, { ownerId: { $exists: false } }, { ownerId: null }] }] : []),
+      { $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gte: new Date() } }] },
+    ],
   }).sort({ publishAt: -1 }).lean();
 
   return all.filter((a: any) => {

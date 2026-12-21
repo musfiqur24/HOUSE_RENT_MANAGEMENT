@@ -2,6 +2,7 @@
 
 const tenantProfileSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     fullName: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true, index: true },
     email: { type: String, trim: true, lowercase: true },
@@ -23,6 +24,7 @@ const tenantProfileSchema = new Schema(
 
 const tenancySchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     apartmentId: { type: Schema.Types.ObjectId, ref: "Apartment", required: true, index: true },
     tenantProfileId: { type: Schema.Types.ObjectId, ref: "TenantProfile", required: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
@@ -59,6 +61,11 @@ const tenancySchema = new Schema(
 tenancySchema.index(
   { apartmentId: 1 },
   { unique: true, partialFilterExpression: { status: "ACTIVE" }, name: "one_active_tenancy_per_apartment" }
+);
+// A tenant account can only be active in one tenancy (prevents cross-workspace hijack).
+tenancySchema.index(
+  { userId: 1 },
+  { unique: true, partialFilterExpression: { status: "ACTIVE" }, name: "one_active_tenancy_per_user" }
 );
 tenancySchema.index({ tenantProfileId: 1, status: 1 });
 

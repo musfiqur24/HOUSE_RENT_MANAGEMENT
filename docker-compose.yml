@@ -4,7 +4,7 @@ services:
     container_name: house-rent-mongo
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -38,15 +38,15 @@ services:
       NODE_ENV: production
       # Use the replica-set URI. When the app runs in this compose network, use host "mongo".
       MONGODB_URI: mongodb://mongo:27017/home_rental?replicaSet=rs0&directConnection=true
-      AUTH_SECRET: ${AUTH_SECRET:-replace-with-a-long-random-secret-min-16-chars}
+      AUTH_SECRET: ${AUTH_SECRET:-}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      CRON_SECRET: ${CRON_SECRET:-dev-cron-secret}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret}
+      CRON_SECRET: ${CRON_SECRET:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       SMS_PROVIDER: ${SMS_PROVIDER:-mock}
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
       SEED_ADMIN_PHONE: ${SEED_ADMIN_PHONE:-01700000000}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
-      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Property Admin}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}
     ports:
       - "3000:3000"
     profiles:

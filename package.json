@@ -9,6 +9,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "seed": "node --import tsx src/scripts/seed.mts",
+    "db:clean-demo": "node --import tsx src/scripts/clean-demo.mts",
+    "db:sync-indexes": "node --import tsx src/scripts/sync-indexes.mts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"

@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { actionError, ok } from "@/lib/errors";
-import { getSession } from "@/lib/session";
+import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin } from "@/lib/rbac";
 import { assignTenancy, endTenancy, updateLease } from "./service";
 
 export async function assignTenancyAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const charges = formData.getAll("charge").join(",") || "";
     const result = await assignTenancy(session.sub, {
@@ -30,7 +30,7 @@ export async function assignTenancyAction(_prev: unknown, formData: FormData) {
       billingDay: formData.get("billingDay") || 1,
       dueDay: formData.get("dueDay") || 10,
       charges: formData.get("charges") || "",
-    });
+    }, session);
     revalidatePath("/admin/tenants");
     revalidatePath("/admin/properties");
     return ok(result, "Tenancy assigned. Share the generated password with the tenant (shown once).");
@@ -41,7 +41,7 @@ export async function assignTenancyAction(_prev: unknown, formData: FormData) {
 
 export async function endTenancyAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const result = await endTenancy(session.sub, {
       tenancyId: formData.get("tenancyId"),
@@ -49,7 +49,7 @@ export async function endTenancyAction(_prev: unknown, formData: FormData) {
       endReason: formData.get("endReason") || "",
       depositRefund: formData.get("depositRefund") || 0,
       deductions: formData.get("deductions") || 0,
-    });
+    }, session);
     revalidatePath("/admin/tenants");
     revalidatePath("/admin/properties");
     return ok(result, "Tenancy ended and portal access revoked.");
@@ -60,14 +60,14 @@ export async function endTenancyAction(_prev: unknown, formData: FormData) {
 
 export async function updateLeaseAction(_prev: unknown, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getCurrentUser();
     requireAdmin(session);
     const result = await updateLease(session.sub, {
       tenancyId: formData.get("tenancyId"),
       monthlyRent: formData.get("monthlyRent"),
       effectiveFrom: formData.get("effectiveFrom"),
       note: formData.get("note") || "",
-    });
+    }, session);
     revalidatePath("/admin/tenants");
     return ok(result, "Lease terms updated from the effective date.");
   } catch (err) {

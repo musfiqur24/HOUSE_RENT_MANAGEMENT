@@ -1,16 +1,27 @@
 ﻿"use client";
 import { useActionState } from "react";
 import { createBuildingAction } from "@/modules/properties/actions";
-import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
+import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 
-export function CreateBuildingForm() {
-  const [state, action, pending] = useActionState(createBuildingAction, null as any);
+export function CreateBuildingForm({ admins }: { admins?: { id: string; name: string; phone: string }[] }) {
+  const [state, action, pending] = useActionState(createBuildingAction, null);
   return (
     <form action={action} className="space-y-3">
       <div>
         <Label htmlFor="name">Building name</Label>
         <Input id="name" name="name" required placeholder="e.g. Green View House" />
       </div>
+      {admins && admins.length > 0 && (
+        <div>
+          <Label htmlFor="ownerId">Assign to admin</Label>
+          <Select id="ownerId" name="ownerId" defaultValue="">
+            <option value="">Me (super admin)</option>
+            {admins.map((a) => (
+              <option key={a.id} value={a.id}>{a.name} · {a.phone}</option>
+            ))}
+          </Select>
+        </div>
+      )}
       <div>
         <Label htmlFor="address">Address</Label>
         <Input id="address" name="address" placeholder="Address (optional)" />
