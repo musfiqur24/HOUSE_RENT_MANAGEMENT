@@ -44,6 +44,9 @@ const ledgerSequenceSchema = new Schema(
   {
     tenancyId: { type: Schema.Types.ObjectId, ref: "Tenancy", required: true, unique: true },
     seq: { type: Number, default: 0 },
+    // Lease used only when MongoDB transactions are unavailable (development).
+    lockedUntil: { type: Date },
+    lockOwner: { type: String },
   },
   { timestamps: true }
 );

@@ -133,7 +133,7 @@ export default async function SmsLogPage({
           {logs.map((log) => {
             const id = String(log._id);
             return (
-              <Card key={id}>
+              <Card key={id} className="min-w-0">
                 <CardContent className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">

@@ -286,6 +286,8 @@ export async function recordPayment(input: {
   recordedBy?: string;
   source?: "ADMIN" | "TENANT_CLAIM" | "GATEWAY";
   note?: string;
+  proofUrl?: string;
+  idempotencyKey?: string;
   confirm?: boolean;
   gateway?: any;
   session?: ClientSession;
@@ -302,6 +304,12 @@ export async function recordPayment(input: {
     if (!tenancy) throw new AppError("Tenancy not found", 404, "NOT_FOUND");
     if (input.viewer) assertOwner(input.viewer, tenancy.ownerId);
 
+    if (input.idempotencyKey) {
+      const existingQuery = PaymentModel.findOne({ idempotencyKey: input.idempotencyKey });
+      const existing: any = await applySession(existingQuery, session).lean();
+      if (existing) return { payment: existing, tenancy, duplicate: true };
+    }
+
     const status = input.confirm === false ? "PENDING_CONFIRMATION" : "CONFIRMED";
     const ownerId = tenancy.ownerId ? String(tenancy.ownerId) : undefined;
     const doc = {
@@ -317,6 +325,8 @@ export async function recordPayment(input: {
       recordedBy: input.recordedBy,
       source: input.source || "ADMIN",
       note: input.note,
+      proofUrl: input.proofUrl,
+      idempotencyKey: input.idempotencyKey,
       gateway: input.gateway,
       receiptNo: status === "CONFIRMED" ? await nextReceiptNo(session) : undefined,
     };
@@ -380,12 +390,24 @@ export async function recordPayment(input: {
       );
     }
 
-    return { payment, tenancy };
+    return { payment, tenancy, duplicate: false };
   };
 
-  const result = input.session ? await work(input.session) : await runInTransaction(work);
+  let result: { payment: any; tenancy: any; duplicate: boolean };
+  try {
+    result = input.session ? await work(input.session) : await runInTransaction(work, { lockKey: input.tenancyId });
+  } catch (error) {
+    // Concurrent double-submit: the unique idempotency index rejected the second
+    // insert. Return the payment that won instead of surfacing a duplicate error.
+    if (input.idempotencyKey && (error as { code?: number })?.code === 11000) {
+      const existing: any = await PaymentModel.findOne({ idempotencyKey: input.idempotencyKey }).lean();
+      if (existing) return existing;
+    }
+    throw error;
+  }
   const payment: any = result.payment;
   const tenancy: any = result.tenancy;
+  if (result.duplicate) return payment;
 
   if (payment.status === "CONFIRMED") {
     const allocation: any = await PaymentAllocationModel.findOne({ paymentId: payment._id, reversedAt: { $exists: false } }).lean();
@@ -563,6 +585,9 @@ export async function getTenancyStatement(
 /** Approves a pending tenant claim, optionally overriding the invoice allocation. */
 export async function approveClaim(actorId: string, paymentId: string, viewer?: Viewer, override?: AllocationOverride[]) {
   await connectDB();
+  const pre: any = await PaymentModel.findById(paymentId).select("tenancyId ownerId").lean();
+  if (!pre) throw new AppError("Payment claim not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, pre.ownerId);
   const result = await runInTransaction(async (session) => {
     const payment: any = await PaymentModel.findById(paymentId).session(session ?? null);
     if (!payment) throw new AppError("Payment claim not found", 404, "NOT_FOUND");
@@ -619,7 +644,7 @@ export async function approveClaim(actorId: string, paymentId: string, viewer?: 
     );
     const tenancy: any = await TenancyModel.findById(payment.tenancyId).session(session ?? null).lean();
     return { payment, alreadyApproved: false, tenancy, invoiceId: allocation.allocations[0]?.invoiceId ?? null };
-  });
+  }, { lockKey: String(pre.tenancyId) });
 
   if (!result.alreadyApproved && result.tenancy) {
     try {
@@ -675,9 +700,21 @@ export async function rejectClaim(actorId: string, paymentId: string, reason: st
 /** Reverses a payment with REVERSAL ledger rows and restored invoices. Never deletes. */
 export async function reversePayment(actorId: string, paymentId: string, reason: string, viewer?: Viewer) {
   await connectDB();
+  const pre: any = await PaymentModel.findById(paymentId).select("tenancyId ownerId").lean();
+  if (!pre) throw new AppError("Payment not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, pre.ownerId);
   const result = await runInTransaction(async (session) => {
-    const original: any = await PaymentModel.findById(paymentId).session(session ?? null);
-    if (!original || original.status !== "CONFIRMED") throw new AppError("Confirmed payment not found", 404, "NOT_FOUND");
+    // Atomic claim: only one reversal can ever win, even without a transaction.
+    const original: any = await PaymentModel.findOneAndUpdate(
+      {
+        _id: paymentId,
+        status: "CONFIRMED",
+        ...(viewer && viewer.role !== "SUPER_ADMIN" ? { ownerId: viewer.sub } : {}),
+      },
+      { $set: { status: "REVERSED", reversedAt: new Date(), reversedBy: actorId } },
+      { returnDocument: "before", session: session ?? null }
+    );
+    if (!original) throw new AppError("Confirmed payment not found or already reversed", 404, "NOT_FOUND");
     if (viewer) assertOwner(viewer, original.ownerId);
     if (Number(original.amount) < 0) throw new AppError("A reversal cannot be reversed again", 409, "INVALID_STATUS");
 
@@ -693,6 +730,7 @@ export async function reversePayment(actorId: string, paymentId: string, reason:
       allocation.reversedAt = new Date();
       allocation.reversedBy = actorId;
       allocation.reversalReason = reason;
+      allocation.isReversed = true;
       await allocation.save(sessionOptions(session));
     }
 
@@ -749,6 +787,7 @@ export async function reversePayment(actorId: string, paymentId: string, reason:
       allocation.reversedAt = new Date();
       allocation.reversedBy = actorId;
       allocation.reversalReason = `Payment reversal: ${reason}`;
+      allocation.isReversed = true;
       await allocation.save(sessionOptions(session));
       creditReversed += allocation.amount;
       credit = await getCreditAvailable(String(original.tenancyId), session);
@@ -781,7 +820,7 @@ export async function reversePayment(actorId: string, paymentId: string, reason:
       session
     );
     return { reversal, tenancyId: String(original.tenancyId) };
-  });
+  }, { lockKey: String(pre.tenancyId) });
 
   const tenancy: any = await TenancyModel.findById(result.tenancyId).lean();
   if (tenancy) {

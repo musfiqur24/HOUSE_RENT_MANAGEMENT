@@ -21,11 +21,22 @@ const paymentAllocationSchema = new Schema(
     reversedAt: { type: Date },
     reversedBy: { type: Schema.Types.ObjectId, ref: "User" },
     reversalReason: { type: String },
+    // Index-friendly mirror of `reversedAt` (partial indexes cannot use $exists).
+    isReversed: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
 paymentAllocationSchema.index({ paymentId: 1, invoiceId: 1, reversedAt: 1 });
 paymentAllocationSchema.index({ tenancyId: 1, invoiceId: 1, reversedAt: 1 });
+// The same payment can never settle the same invoice twice while active.
+paymentAllocationSchema.index(
+  { paymentId: 1, invoiceId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isReversed: false },
+    name: "unique_active_payment_allocation",
+  }
+);
 
 /**
  * Public, read-only invoice/receipt link. Only the SHA-256 hash of the token is

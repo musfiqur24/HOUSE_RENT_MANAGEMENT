@@ -37,6 +37,7 @@ export async function recordManualPaymentAction(_prev: unknown, formData: FormDa
       paidAt: formData.get("paidAt") || "",
       invoiceId: formData.get("invoiceId") || "",
       note: formData.get("note") || "",
+      idempotencyKey: formData.get("idempotencyKey") || "",
     });
     const payment = await recordPayment({
       tenancyId: data.tenancyId,
@@ -45,6 +46,7 @@ export async function recordManualPaymentAction(_prev: unknown, formData: FormDa
       reference: data.reference || undefined,
       paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
       invoiceId: data.invoiceId || undefined,
+      idempotencyKey: data.idempotencyKey || undefined,
       recordedBy: session.sub,
       source: "ADMIN",
       note: data.note || undefined,

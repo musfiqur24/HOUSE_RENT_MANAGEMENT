@@ -69,6 +69,13 @@ export async function changePassword(userId: string, tokenVersion: number, input
   user.mustChangePassword = false;
   user.tokenVersion = (user.tokenVersion ?? 0) + 1; // invalidate other sessions
   await user.save();
+  await writeAudit({
+    ownerId: user.role === "SUPER_ADMIN" ? undefined : String(user._id),
+    actorId: userId,
+    action: "auth.change_password",
+    entityType: "User",
+    entityId: String(user._id),
+  });
 
   const payload: SessionPayload = {
     sub: String(user._id),

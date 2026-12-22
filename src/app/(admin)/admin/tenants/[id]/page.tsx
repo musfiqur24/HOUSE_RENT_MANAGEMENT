@@ -69,7 +69,7 @@ export default async function TenantDetailPage({
         }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <PaymentSummaryCard statement={statement} />
 
           <Card>
@@ -121,7 +121,7 @@ export default async function TenantDetailPage({
             </CardContent>
           </Card>
         </div>
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card>
             <CardHeader><h2 className="font-semibold">Tenant profile</h2></CardHeader>
             <CardContent>

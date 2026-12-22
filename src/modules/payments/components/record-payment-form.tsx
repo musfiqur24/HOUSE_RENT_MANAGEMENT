@@ -1,15 +1,29 @@
 ﻿"use client";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { recordManualPaymentAction } from "@/modules/payments/actions";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
+
+function newKey() {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
 
 export function RecordPaymentForm({ tenancies }: { tenancies: { id: string; label: string }[] }) {
   const t = useTranslations("payments.recordForm");
   const methods = useTranslations("methods");
   const [state, action, pending] = useActionState(recordManualPaymentAction, null as any);
+  const [idempotencyKey, setIdempotencyKey] = useState(newKey);
+  // A successful payment starts a new logical submission.
+  useEffect(() => {
+    if (state?.ok) setIdempotencyKey(newKey());
+  }, [state]);
   return (
     <form action={action} className="space-y-3">
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <div>
         <Label htmlFor="tenancyId">{t("tenancy")}</Label>
         <Select id="tenancyId" name="tenancyId" required defaultValue="">

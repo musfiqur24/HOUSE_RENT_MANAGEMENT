@@ -24,6 +24,16 @@ const envSchema = z.object({
   PDF_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).default(30_000),
   // Public invoice/receipt link lifetime.
   INVOICE_LINK_EXPIRES_DAYS: z.coerce.number().int().min(1).max(3_650).default(90),
+  // Mobile app configuration and push delivery.
+  PUSH_PROVIDER: z.enum(["mock", "expo"]).default("mock"),
+  MOBILE_MIN_APP_VERSION: z.string().default("1.0.0"),
+  MOBILE_LATEST_APP_VERSION: z.string().default("1.0.0"),
+  MOBILE_MAINTENANCE_MODE: z.string().optional(),
+  MOBILE_DEEP_LINK_SCHEME: z.string().default("rentapp"),
+  ANDROID_PACKAGE_NAME: z.string().default("com.homerental.app"),
+  ANDROID_SHA256_CERT_FINGERPRINTS: z.string().optional(),
+  IOS_BUNDLE_ID: z.string().default("com.homerental.app"),
+  APPLE_TEAM_ID: z.string().optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 
@@ -49,6 +59,15 @@ const parsed = envSchema.safeParse({
   CHROMIUM_CHANNEL: process.env.CHROMIUM_CHANNEL,
   PDF_TIMEOUT_MS: process.env.PDF_TIMEOUT_MS,
   INVOICE_LINK_EXPIRES_DAYS: process.env.INVOICE_LINK_EXPIRES_DAYS,
+  PUSH_PROVIDER: process.env.PUSH_PROVIDER,
+  MOBILE_MIN_APP_VERSION: process.env.MOBILE_MIN_APP_VERSION,
+  MOBILE_LATEST_APP_VERSION: process.env.MOBILE_LATEST_APP_VERSION,
+  MOBILE_MAINTENANCE_MODE: process.env.MOBILE_MAINTENANCE_MODE,
+  MOBILE_DEEP_LINK_SCHEME: process.env.MOBILE_DEEP_LINK_SCHEME,
+  ANDROID_PACKAGE_NAME: process.env.ANDROID_PACKAGE_NAME,
+  ANDROID_SHA256_CERT_FINGERPRINTS: process.env.ANDROID_SHA256_CERT_FINGERPRINTS,
+  IOS_BUNDLE_ID: process.env.IOS_BUNDLE_ID,
+  APPLE_TEAM_ID: process.env.APPLE_TEAM_ID,
   NODE_ENV: process.env.NODE_ENV,
 });
 

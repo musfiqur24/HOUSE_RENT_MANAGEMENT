@@ -1,11 +1,14 @@
 ﻿import { connectDB } from "@/lib/db";
 import { ownerFilter, type Viewer } from "@/lib/access";
 import { getSmsProvider } from "@/integrations/sms/provider";
+import { getPushProvider } from "@/integrations/push/provider";
 import { normalizePhone } from "@/modules/sms/phone";
 import { AnnouncementModel, NotificationModel, SmsLogModel } from "./model";
 import { TenancyModel } from "@/modules/tenancies/model";
 import { UserModel } from "@/modules/auth/model";
 import { ApartmentModel } from "@/modules/properties/model";
+import { DeviceModel } from "@/modules/mobile-auth/model";
+import { pdfTranslator } from "@/i18n/messages";
 
 export type NotifyInput = {
   userIds: string[];
@@ -40,7 +43,7 @@ export async function notifyUsers(input: NotifyInput) {
   if (uniqueIds.length === 0) return;
 
   // Respect per-user mute preferences.
-  const users = await UserModel.find({ _id: { $in: uniqueIds } }).select("_id notificationPrefs phone").lean();
+  const users = await UserModel.find({ _id: { $in: uniqueIds } }).select("_id notificationPrefs phone locale role").lean();
   const recipients = users.filter((user: any) => !(user.notificationPrefs?.mutedTypes || []).includes(input.type));
 
   const docs = recipients.map((user: any) => ({
@@ -55,8 +58,15 @@ export async function notifyUsers(input: NotifyInput) {
     channel: input.channel || "IN_APP",
     tenantScopeId: input.tenantScopes?.[String(user._id)] ?? input.tenantScopeId,
   }));
+  const inserted: any[] = [];
   for (let index = 0; index < docs.length; index += 500) {
-    await NotificationModel.insertMany(docs.slice(index, index + 500));
+    const created = await NotificationModel.insertMany(docs.slice(index, index + 500));
+    inserted.push(...created);
+  }
+  try {
+    await deliverPushNotifications(inserted, recipients as any[]);
+  } catch (error) {
+    console.error("[notifications] push delivery failed (notification saved)", error);
   }
 
   if (input.sendSms) {
@@ -90,6 +100,38 @@ export async function notifyUsers(input: NotifyInput) {
         relatedType: input.type,
       });
     }
+  }
+}
+
+/** Sends Expo/FCM push for freshly created notifications; never throws into callers. */
+async function deliverPushNotifications(docs: any[], users: any[]) {
+  if (!docs.length || !users.length) return;
+  const devices = await DeviceModel.find({ userId: { $in: users.map((user) => user._id) }, pushToken: { $type: "string" } })
+    .select("userId pushToken")
+    .lean();
+  if (!devices.length) return;
+  const userById = new Map(users.map((user) => [String(user._id), user]));
+  const messages: Array<{ to: string; title: string; body: string; data: Record<string, string> }> = [];
+  for (const doc of docs) {
+    const user: any = userById.get(String(doc.userId));
+    if (!user) continue;
+    const translator = pdfTranslator(user.locale === "bn" ? "bn" : "en");
+    const title = doc.titleKey ? translator(doc.titleKey, doc.params) : doc.title;
+    const body = doc.bodyKey ? translator(doc.bodyKey, doc.params) : doc.body || "";
+    for (const device of devices as any[]) {
+      if (String(device.userId) !== String(doc.userId) || !device.pushToken) continue;
+      messages.push({
+        to: device.pushToken,
+        title,
+        body,
+        data: { link: safeNotificationLink(doc.link, user.role) || "", notificationId: String(doc._id) },
+      });
+    }
+  }
+  if (!messages.length) return;
+  const result = await getPushProvider().send(messages);
+  if (result.failed.length) {
+    await DeviceModel.updateMany({ pushToken: { $in: result.failed.map((failure) => failure.to) } }, { $unset: { pushToken: "" } });
   }
 }
 
@@ -253,11 +295,12 @@ export async function listNotificationsForUser(
   }
   if (options.unreadOnly) query.isRead = false;
   const limit = Math.min(options.limit ?? 20, 100);
-  const [items, unread] = await Promise.all([
+  const [items, unread, total] = await Promise.all([
     NotificationModel.find(query).sort({ createdAt: -1 }).skip(options.skip ?? 0).limit(limit).lean(),
     NotificationModel.countDocuments({ ...query, isRead: false }),
+    NotificationModel.countDocuments(query),
   ]);
-  return { items, unread };
+  return { items, unread, total };
 }
 
 /** Marks one notification read, scoped to the owner. */

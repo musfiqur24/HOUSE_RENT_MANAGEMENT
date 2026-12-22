@@ -41,3 +41,46 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mobile (Expo) - separate package with its own node_modules
+/mobile/node_modules
+/mobile/.expo
+/mobile/expo-env.d.ts
+/mobile/dist
+/mobile/web-build
+/mobile/coverage
+/mobile/android
+/mobile/ios
+/mobile/android/build
+/mobile/android/.gradle
+/mobile/android/app/build
+/mobile/ios/Pods
+/mobile/ios/build
+/mobile/.env
+/mobile/.env.*
+!/mobile/.env.example
+/mobile/eas-build-local-nodejs
+/mobile/credentials.json
+*.apk
+*.aab
+*.ipa
+
+# signing material and store credentials - never commit
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+credentials.json
+google-services.json
+GoogleService-Info.plist
+
+# audit/debug artifacts (screenshots, UI dumps, crash logs)
+/.apk-audit/
+/.audit/
+*.log
+hs_err_pid*
+*.hprof
+
+# runtime uploads (payment proof screenshots)
+/public/uploads

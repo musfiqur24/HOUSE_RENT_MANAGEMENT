@@ -55,6 +55,9 @@ const models = [
 
 async function main() {
   await connectDB();
+  // Normalize the index-friendly reversal flag before syncing indexes.
+  await PaymentAllocationModel.updateMany({ reversedAt: { $exists: true }, isReversed: { $exists: false } }, { $set: { isReversed: true } });
+  await PaymentAllocationModel.updateMany({ reversedAt: { $exists: false }, isReversed: { $exists: false } }, { $set: { isReversed: false } });
   console.log("Syncing indexes...");
   for (const model of models) {
     try {

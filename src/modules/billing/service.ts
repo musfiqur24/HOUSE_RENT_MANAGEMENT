@@ -49,21 +49,31 @@ export async function generateInvoice(input: { tenancyId: string; period?: strin
   const [y, m] = period.split("-").map(Number);
   const dueDate = new Date(Date.UTC(y, m - 1, Math.min(tenancy.dueDay || 10, 28)));
 
-  const invoice = await InvoiceModel.create({
-    ownerId: (tenancy as any).ownerId,
-    tenancyId: input.tenancyId,
-    apartmentId: tenancy.apartmentId,
-    period,
-    lineItems: lines,
-    subtotal,
-    adjustments: 0,
-    total: subtotal,
-    paidAmount: 0,
-    balance: subtotal,
-    status: "DRAFT",
-    dueDate,
-    invoiceNo: `${period}-${String(tenancy._id).slice(-6).toUpperCase()}`,
-  });
+  let invoice;
+  try {
+    invoice = await InvoiceModel.create({
+      ownerId: (tenancy as any).ownerId,
+      tenancyId: input.tenancyId,
+      apartmentId: tenancy.apartmentId,
+      period,
+      lineItems: lines,
+      subtotal,
+      adjustments: 0,
+      total: subtotal,
+      paidAmount: 0,
+      balance: subtotal,
+      status: "DRAFT",
+      dueDate,
+      invoiceNo: `${period}-${String(tenancy._id).slice(-6).toUpperCase()}`,
+    });
+  } catch (error: any) {
+    // Concurrent generation: the unique (tenancyId, period) index picks one winner.
+    if (error?.code === 11000) {
+      const existing = await InvoiceModel.findOne({ tenancyId: input.tenancyId, period }).lean();
+      if (existing) return { invoice: existing, created: false };
+    }
+    throw error;
+  }
   if (input.actorId) {
     await writeAudit({ ownerId: (tenancy as any).ownerId ? String((tenancy as any).ownerId) : undefined, actorId: input.actorId, action: "invoice.generate", entityType: "Invoice", entityId: String(invoice._id), after: { period, total: subtotal } });
   }
@@ -73,15 +83,22 @@ export async function generateInvoice(input: { tenancyId: string; period?: strin
 /** Issues a draft invoice, locks its line items, ledgers the debit, applies credit and notifies the tenant. */
 export async function issueInvoice(actorId: string, invoiceId: string, viewer?: Viewer) {
   await connectDB();
+  const pre: any = await InvoiceModel.findById(invoiceId).select("tenancyId ownerId").lean();
+  if (!pre) throw new AppError("Invoice not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, pre.ownerId);
   const result = await runInTransaction(async (session) => {
-    const invoice: any = await InvoiceModel.findById(invoiceId).session(session ?? null);
-    if (!invoice) throw new AppError("Invoice not found", 404, "NOT_FOUND");
-    if (viewer) assertOwner(viewer, invoice.ownerId);
-    if (invoice.status !== "DRAFT") throw new AppError("Only draft invoices can be issued", 409, "INVALID_STATUS");
-    const before = { status: invoice.status };
-    invoice.status = "ISSUED";
-    invoice.issuedAt = new Date();
-    await invoice.save(session ? { session } : {});
+    const existing: any = await InvoiceModel.findById(invoiceId).session(session ?? null);
+    if (!existing) throw new AppError("Invoice not found", 404, "NOT_FOUND");
+    if (viewer) assertOwner(viewer, existing.ownerId);
+    if (existing.status !== "DRAFT") throw new AppError("Only draft invoices can be issued", 409, "INVALID_STATUS");
+    const before = { status: existing.status };
+    // Atomic transition: two concurrent issue clicks cannot both proceed.
+    const invoice: any = await InvoiceModel.findOneAndUpdate(
+      { _id: invoiceId, status: "DRAFT" },
+      { $set: { status: "ISSUED", issuedAt: new Date() } },
+      { returnDocument: "after", session: session ?? null }
+    );
+    if (!invoice) throw new AppError("Invoice was already issued", 409, "INVALID_STATUS");
 
     const ownerId = invoice.ownerId ? String(invoice.ownerId) : undefined;
     await ensureLedgerBackfill(String(invoice.tenancyId), session);
@@ -114,7 +131,7 @@ export async function issueInvoice(actorId: string, invoiceId: string, viewer?: 
       session
     );
     return { invoice, creditApplied };
-  });
+  }, { lockKey: String(pre.tenancyId) });
 
   const tenancy: any = await TenancyModel.findById(result.invoice.tenancyId).lean();
   if (tenancy) {

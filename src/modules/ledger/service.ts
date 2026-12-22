@@ -25,7 +25,9 @@ export type LedgerEntryInput = {
 /** Latest running balance for a tenancy (0 when the ledger is empty). */
 export async function getLedgerBalance(tenancyId: string, session?: ClientSession): Promise<number> {
   await connectDB();
-  let query = LedgerEntryModel.findOne({ tenancyId }).sort({ date: -1, createdAt: -1, _id: -1 }).select("runningBalance");
+  // Insertion order, NOT the business date: a back-dated payment can be
+  // appended after newer entries and still be the tail of the chain.
+  let query = LedgerEntryModel.findOne({ tenancyId }).sort({ createdAt: -1, _id: -1 }).select("runningBalance");
   if (session) query = query.session(session);
   const last: any = await query.lean();
   return Number(last?.runningBalance) || 0;
@@ -102,7 +104,7 @@ export async function listLedgerEntries(tenancyId: string, filter: LedgerFilter 
       ...(filter.to ? { $lte: filter.to } : {}),
     };
   }
-  return LedgerEntryModel.find(query).sort({ date: 1, createdAt: 1, _id: 1 }).limit(Math.min(filter.limit ?? 500, 2000)).lean();
+  return LedgerEntryModel.find(query).sort({ createdAt: 1, _id: 1 }).limit(Math.min(filter.limit ?? 500, 2000)).lean();
 }
 
 /** Sum of debits/credits for a filtered slice of the statement. */

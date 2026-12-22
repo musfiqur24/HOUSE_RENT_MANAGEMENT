@@ -63,6 +63,9 @@ const paymentSchema = new Schema(
     proofUrl: { type: String },
     source: { type: String, enum: ["ADMIN", "TENANT_CLAIM", "GATEWAY"], default: "ADMIN" },
     note: { type: String },
+    idempotencyKey: { type: String },
+    reversedAt: { type: Date },
+    reversedBy: { type: Schema.Types.ObjectId, ref: "User" },
     // Frozen at confirmation so a receipt never changes after the fact.
     receiptSnapshot: { type: Schema.Types.Mixed },
   },
@@ -74,6 +77,11 @@ paymentSchema.index({ receiptNo: 1 }, { unique: true, partialFilterExpression: {
 paymentSchema.index(
   { "gateway.orderId": 1 },
   { unique: true, partialFilterExpression: { "gateway.orderId": { $type: "string" } }, name: "unique_gateway_order" }
+);
+// A retried form submission can never create a second payment.
+paymentSchema.index(
+  { idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } }, name: "unique_payment_idempotency" }
 );
 
 export const InvoiceModel = models.Invoice || model("Invoice", invoiceSchema);

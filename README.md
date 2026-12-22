@@ -15,8 +15,17 @@ Optional:
 ## Run locally
 ```bash
 npm install
-npm run dev
+npm run dev          # web + API on :3000
 ```
+
+The Expo app lives in `mobile/` (its own `package.json` and `node_modules`):
+```bash
+cd mobile
+npm install
+cp .env.example .env.local   # EXPO_PUBLIC_API_URL (10.0.2.2 for the Android emulator)
+npx expo start
+```
+See [`docs/mobile-setup.md`](docs/mobile-setup.md) and [`mobile/README.md`](mobile/README.md).
 
 ## Seed demo data
 ```bash
@@ -30,13 +39,15 @@ npm run db:sync-indexes
 ```
 
 ## Scripts
-- `npm run dev` - start dev server
+- `npm run dev` / `dev:web` - start the Next.js dev server
+- `npm run dev:mobile` - start the Expo dev server (`mobile/`)
 - `npm run build` - production build
 - `npm run start` - start production server
-- `npm run lint` - ESLint
-- `npm run typecheck` - TypeScript check
-- `npm test` - unit tests (allocation, ledger running balance)
-- `npm run i18n:check` - fail if en/bn message keys differ
+- `npm run lint` - ESLint (web); `lint:all` includes the mobile app
+- `npm run typecheck` - TypeScript check (web); `typecheck:all` includes the mobile app
+- `npm test` - unit tests (allocation, ledger running balance, mobile token hashing/audience)
+- `npm run i18n:check` - fail if en/bn message keys differ (web; the mobile app has its own)
+- `npm run api:docs` - regenerate `docs/api/openapi.json` for the mobile API
 - `npm run seed` - seed the super admin (no demo data)
 - `npm run seed:demo` - create a re-runnable demo workspace (2 buildings, partial/lump-sum/credit payments, ended tenancy) for reports and PDF QA
 - `npm run db:reset-demo` - remove all demo data but keep the super admin and settings (`-- --yes` to delete)
@@ -46,8 +57,9 @@ npm run db:sync-indexes
 - **MongoDB + Mongoose** for persistence. Money stored as integer minor units (paisa/cents).
 - **Feature modules** in `src/modules/*`: `schema.ts` (Zod/types), `model.ts` (Mongoose), `repository.ts` (DB access), `service.ts` (business logic), `actions.ts` (server actions), `components/` (UI).
 - **Shared libs** in `src/lib`: db connection, auth/session, RBAC, env validation, errors, money/date helpers, audit logger.
-- **Integrations** in `src/integrations`: pluggable payment gateway and SMS provider adapters (`mock` for dev).
+- **Integrations** in `src/integrations`: pluggable payment gateway, SMS provider and push (Expo) adapters (`mock` for dev).
 - **Route groups**: `(auth)` for login/password change, `(admin)` for admin portal, `(tenant)` for tenant portal.
+- **Mobile app** in `mobile/` (Expo Router, separate package). It talks only to `/api/mobile/v1` (token auth); no server code is imported into the app. The repo is intentionally not an npm workspace: the web app and the app have independent React Native / Next dependency trees.
 
 ## Docs
 - [`docs/decisions.md`](docs/decisions.md) - key product/engineering decisions and assumptions (money, auth, RBAC, payments, ledger, reports, i18n, PDFs, tenancy lifecycle, defaults).
@@ -57,6 +69,9 @@ npm run db:sync-indexes
 - [`docs/security-audit.md`](docs/security-audit.md) - auth/JWT/cookie model, findings and fixes.
 - [`docs/deployment.md`](docs/deployment.md) - local Docker, Vercel/env setup, cron endpoints, MongoDB replica set, webhook setup, and security checklist.
 - [`docs/sms-setup.md`](docs/sms-setup.md) - payment SMS via SMS Gateway for Android: phone setup, env vars, webhooks, cron, template, troubleshooting.
+- [`docs/mobile-setup.md`](docs/mobile-setup.md) - running the Expo app against the API (emulator, LAN, tunnel, push, deep links).
+- [`docs/api.md`](docs/api.md) - mobile API conventions, token auth, endpoints, idempotency and RBAC.
+- [`docs/release.md`](docs/release.md) - EAS profiles, signed APK distribution, keystore backup, iOS options and CI.
 
 ## Module map
 - `auth` - sessions, password hashing, login/logout, password change/reset.
@@ -74,6 +89,8 @@ npm run db:sync-indexes
 - `maintenance` - tenant maintenance requests (optional).
 - `reports` - report registry, typed query, aggregation pipelines, CSV/PDF exports.
 - `dashboard` - short-cached admin KPI/chart/list aggregations.
+- `mobile` - versioned `/api/mobile/v1` routes, envelopes, tenant/admin mobile services.
+- `mobile-auth` - bearer access tokens, rotating refresh tokens with reuse detection, device registry.
 - `settings` - org settings, utility catalog, templates.
 - `audit` - audit log.
 

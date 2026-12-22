@@ -47,6 +47,7 @@ export async function POST(request: NextRequest) {
       reference: data.reference || undefined,
       paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
       invoiceId: data.invoiceId || undefined,
+      idempotencyKey: data.idempotencyKey || undefined,
       recordedBy: session.sub,
       source: "ADMIN",
       viewer: session,

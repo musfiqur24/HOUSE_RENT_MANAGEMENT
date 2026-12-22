@@ -269,7 +269,7 @@ function Empty({ label }: { label: string }) {
 
 function ActionLink({ href, icon: Icon, title, hint }: { href: string; icon: React.ComponentType<{ className?: string }>; title: string; hint: string }) {
   return (
-    <Link href={href} className="group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white/70 p-3 transition hover:-translate-y-0.5 hover:border-brand-300 hover:bg-brand-50/60 hover:shadow-sm">
+    <Link href={href} className="group flex min-w-0 items-center gap-3 rounded-xl border border-slate-200/80 bg-white/70 p-3 transition hover:-translate-y-0.5 hover:border-brand-300 hover:bg-brand-50/60 hover:shadow-sm">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 transition group-hover:bg-brand-100">
         <Icon className="h-4 w-4" />
       </span>

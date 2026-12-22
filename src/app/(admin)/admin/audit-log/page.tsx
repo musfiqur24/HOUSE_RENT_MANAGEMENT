@@ -23,7 +23,7 @@ export default async function AuditLogPage() {
                 <span className="font-medium">{l.action}</span>
                 <span className="text-xs text-slate-500">{new Date(l.createdAt).toLocaleString()}</span>
               </div>
-              <p className="text-xs text-slate-500">{l.entityType} · {l.entityId || "—"} · actor {l.actorId || "system"}</p>
+              <p className="text-xs text-slate-500">{l.entityType} · {l.entityId ? String(l.entityId) : "—"} · actor {l.actorId ? String(l.actorId) : "system"}</p>
             </div>
           ))}
         </CardContent></Card>

@@ -1,20 +1,21 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 
 /**
  * Single source of truth for session JWTs.
  *
- * The token is signed with HS256 and carries the role claim, so both the proxy
- * (route gate) and the server (pages/actions) can authorize from the same
- * signed claims. The cookie is httpOnly; nothing is ever stored in
- * localStorage. Role claims are still revalidated against the database before
- * privileged work (see getCurrentUser), because a JWT stays valid until expiry.
+ * Web sessions are httpOnly cookie tokens (24h). Mobile uses short-lived bearer
+ * access tokens (15 min) with a rotating refresh token. Both share the same
+ * claims and secret, but different audiences, so a web cookie can never be
+ * replayed as a mobile bearer token or vice versa.
  */
 
 export const SESSION_COOKIE = "hrms_session";
 export const SESSION_ISSUER = "home-rental";
 export const SESSION_AUDIENCE = "home-rental-web";
+export const MOBILE_AUDIENCE = "home-rental-mobile";
 export const SESSION_ALG = "HS256";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+export const MOBILE_ACCESS_TTL_SECONDS = 60 * 15; // 15 minutes
 
 export const DEV_AUTH_SECRET = "dev-secret-change-me-please-123456";
 
@@ -52,8 +53,8 @@ function secretKey(raw?: string | null) {
   return new TextEncoder().encode(resolveAuthSecret(raw));
 }
 
-export async function signSessionToken(payload: SessionPayload, rawSecret?: string | null): Promise<string> {
-  return new SignJWT({
+function toClaims(payload: SessionPayload) {
+  return {
     role: payload.role,
     name: payload.name,
     phone: payload.phone,
@@ -61,22 +62,10 @@ export async function signSessionToken(payload: SessionPayload, rawSecret?: stri
     ...(payload.tenantProfileId ? { tenantProfileId: payload.tenantProfileId } : {}),
     ...(payload.tenancyId ? { tenancyId: payload.tenancyId } : {}),
     mustChangePassword: payload.mustChangePassword,
-  })
-    .setProtectedHeader({ alg: SESSION_ALG, typ: "JWT" })
-    .setSubject(payload.sub)
-    .setIssuer(SESSION_ISSUER)
-    .setAudience(SESSION_AUDIENCE)
-    .setIssuedAt()
-    .setExpirationTime(Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS)
-    .sign(secretKey(rawSecret));
+  };
 }
 
-export async function verifySessionToken(token: string, rawSecret?: string | null): Promise<SessionPayload> {
-  const { payload } = await jwtVerify(token, secretKey(rawSecret), {
-    algorithms: [SESSION_ALG],
-    issuer: SESSION_ISSUER,
-    audience: SESSION_AUDIENCE,
-  });
+function fromClaims(payload: JWTPayload): SessionPayload {
   if (typeof payload.sub !== "string" || !payload.sub) throw new Error("Invalid session subject");
   if (!isSessionRole(payload.role)) throw new Error("Invalid session role");
   if (typeof payload.tokenVersion !== "number") throw new Error("Invalid session version");
@@ -90,4 +79,40 @@ export async function verifySessionToken(token: string, rawSecret?: string | nul
     tenancyId: typeof payload.tenancyId === "string" ? payload.tenancyId : undefined,
     mustChangePassword: payload.mustChangePassword === true,
   };
+}
+
+async function sign(payload: SessionPayload, audience: string, ttlSeconds: number, rawSecret?: string | null) {
+  return new SignJWT(toClaims(payload))
+    .setProtectedHeader({ alg: SESSION_ALG, typ: "JWT" })
+    .setSubject(payload.sub)
+    .setIssuer(SESSION_ISSUER)
+    .setAudience(audience)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + ttlSeconds)
+    .sign(secretKey(rawSecret));
+}
+
+async function verify(token: string, audience: string, rawSecret?: string | null) {
+  const { payload } = await jwtVerify(token, secretKey(rawSecret), {
+    algorithms: [SESSION_ALG],
+    issuer: SESSION_ISSUER,
+    audience,
+  });
+  return fromClaims(payload);
+}
+
+export async function signSessionToken(payload: SessionPayload, rawSecret?: string | null): Promise<string> {
+  return sign(payload, SESSION_AUDIENCE, SESSION_TTL_SECONDS, rawSecret);
+}
+
+export async function verifySessionToken(token: string, rawSecret?: string | null): Promise<SessionPayload> {
+  return verify(token, SESSION_AUDIENCE, rawSecret);
+}
+
+export async function signMobileAccessToken(payload: SessionPayload, rawSecret?: string | null): Promise<string> {
+  return sign(payload, MOBILE_AUDIENCE, MOBILE_ACCESS_TTL_SECONDS, rawSecret);
+}
+
+export async function verifyMobileAccessToken(token: string, rawSecret?: string | null): Promise<SessionPayload> {
+  return verify(token, MOBILE_AUDIENCE, rawSecret);
 }

@@ -8,6 +8,7 @@ export const manualPaymentSchema = z.object({
   paidAt: z.string().optional().or(z.literal("")),
   invoiceId: z.string().optional().or(z.literal("")),
   note: z.string().trim().optional().or(z.literal("")),
+  idempotencyKey: z.string().trim().max(100).optional().or(z.literal("")),
 });
 
 export const claimPaymentSchema = z.object({
