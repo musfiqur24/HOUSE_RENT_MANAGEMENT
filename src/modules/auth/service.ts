@@ -54,7 +54,7 @@ export async function authenticate(input: unknown) {
     mustChangePassword: !!user.mustChangePassword,
   };
   const token = await createSessionToken(payload);
-  return { token, payload };
+  return { token, payload, locale: user.locale === "bn" ? "bn" : "en" };
 }
 
 export async function changePassword(userId: string, tokenVersion: number, input: unknown) {

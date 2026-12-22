@@ -1,8 +1,10 @@
 ﻿import { z } from "zod";
 
 export const announcementSchema = z.object({
-  title: z.string().trim().min(2),
-  body: z.string().trim().min(1),
+  titleEn: z.string().trim().min(2),
+  titleBn: z.string().trim().optional().or(z.literal("")),
+  bodyEn: z.string().trim().min(1),
+  bodyBn: z.string().trim().optional().or(z.literal("")),
   targetType: z.enum(["ALL", "BUILDING", "FLOOR", "APARTMENTS"]).default("ALL"),
   targetIds: z.string().optional().or(z.literal("")),
   publishAt: z.string().optional().or(z.literal("")),

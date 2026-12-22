@@ -1,6 +1,7 @@
 ﻿export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { generateMonthlyInvoices } from "@/modules/billing/cron";
+import { generateMonthlyInvoices, runBillingMaintenance } from "@/modules/billing/cron";
+import { publishScheduledAnnouncements } from "@/modules/notifications/service";
 import { getCurrentUser } from "@/lib/current-user";
 
 /**
@@ -24,7 +25,9 @@ async function handle(request: Request) {
   }
 
   const count = await generateMonthlyInvoices();
-  return NextResponse.json({ ok: true, created: count });
+  const maintenance = await runBillingMaintenance();
+  const announcements = await publishScheduledAnnouncements();
+  return NextResponse.json({ ok: true, created: count, maintenance, announcements });
 }
 
 export async function GET(request: Request) {

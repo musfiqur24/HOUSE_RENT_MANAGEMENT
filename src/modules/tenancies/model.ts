@@ -30,6 +30,7 @@ const tenancySchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     startDate: { type: Date, required: true },
     endDate: { type: Date },
+    leaseEndDate: { type: Date, index: true },
     status: { type: String, enum: ["ACTIVE", "ENDED"], default: "ACTIVE", index: true },
     monthlyRent: { type: Number, required: true }, // minor units
     baseRent: { type: Number }, // original rent for historical months

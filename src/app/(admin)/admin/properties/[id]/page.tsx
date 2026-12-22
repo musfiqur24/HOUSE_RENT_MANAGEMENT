@@ -1,5 +1,6 @@
 ﻿export const dynamic = "force-dynamic";
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
 import { Modal } from "@/components/ui/modal";
 import { getBuilding, listApartments, listFloors } from "@/modules/properties/repository";
@@ -67,13 +68,13 @@ export default async function BuildingDetailPage({ params }: { params: Promise<{
                 {units.length === 0 ? <p className="text-sm text-slate-500">No apartments on this floor.</p> : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {units.map((a: any) => (
-                      <div key={String(a._id)} className={cn("rounded-xl border p-3", a.status === "OCCUPIED" ? "border-red-200 bg-red-50" : a.status === "MAINTENANCE" ? "border-amber-200 bg-amber-50" : "border-green-200 bg-green-50")}>
+                      <Link key={String(a._id)} href={`/admin/apartments/${String(a._id)}`} className={cn("rounded-xl border p-3 transition hover:-translate-y-0.5 hover:shadow-sm", a.status === "OCCUPIED" ? "border-red-200 bg-red-50" : a.status === "MAINTENANCE" ? "border-amber-200 bg-amber-50" : "border-green-200 bg-green-50")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-sm font-semibold">{a.unitCode}</span>
                           <Badge tone={tone(a.status) as any}>{a.status}</Badge>
                         </div>
                         <p className="mt-2 text-xs text-slate-600">{a.bedrooms} bed · {a.bathrooms} bath {a.sizeSqft ? `· ${a.sizeSqft} sqft` : ""}</p>
-                      </div>
+                      </Link>
                     ))}
                   </div>
                 )}

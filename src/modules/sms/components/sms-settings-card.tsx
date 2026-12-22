@@ -11,6 +11,7 @@ const SAMPLE = {
   month: "December 2026",
   unit: "A-301",
   receiptNo: "RCP-000123",
+  invoiceLink: "https://example.com/i/abc123",
   orgName: "Home Rental",
 };
 
@@ -64,7 +65,7 @@ export function SmsSettingsCard({
               (English 160 / Bangla 70)
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Placeholders: {"{{tenantName}}"} {"{{amount}}"} {"{{month}}"} {"{{unit}}"} {"{{receiptNo}}"} {"{{orgName}}"}
+              Placeholders: {"{{tenantName}}"} {"{{amount}}"} {"{{month}}"} {"{{unit}}"} {"{{receiptNo}}"} {"{{invoiceLink}}"} {"{{orgName}}"}
             </p>
           </div>
           <div className="max-w-xs">

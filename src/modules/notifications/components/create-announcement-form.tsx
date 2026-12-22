@@ -1,47 +1,60 @@
 ﻿"use client";
 import { useActionState } from "react";
+import { useTranslations } from "next-intl";
 import { createAnnouncementAction } from "@/modules/notifications/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 
 export function CreateAnnouncementForm() {
+  const t = useTranslations("announcements");
+  const common = useTranslations("common");
   const [state, action, pending] = useActionState(createAnnouncementAction, null as any);
   return (
     <form action={action} className="space-y-3">
-      <div>
-        <Label htmlFor="title">Title</Label>
-        <Input id="title" name="title" required />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="titleEn">{t("titleEn")}</Label>
+          <Input id="titleEn" name="titleEn" required />
+        </div>
+        <div>
+          <Label htmlFor="titleBn">{t("titleBn")}</Label>
+          <Input id="titleBn" name="titleBn" lang="bn" />
+        </div>
       </div>
       <div>
-        <Label htmlFor="body">Message (markdown/plain text)</Label>
-        <Textarea id="body" name="body" rows={5} required />
+        <Label htmlFor="bodyEn">{t("bodyEn")}</Label>
+        <Textarea id="bodyEn" name="bodyEn" rows={4} required />
+      </div>
+      <div>
+        <Label htmlFor="bodyBn">{t("bodyBn")}</Label>
+        <Textarea id="bodyBn" name="bodyBn" rows={4} lang="bn" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <Label htmlFor="targetType">Target</Label>
+          <Label htmlFor="targetType">{t("target")}</Label>
           <Select id="targetType" name="targetType" defaultValue="ALL">
-            <option value="ALL">All tenants</option>
-            <option value="BUILDING">Building</option>
-            <option value="FLOOR">Floor</option>
-            <option value="APARTMENTS">Specific apartments</option>
+            <option value="ALL">{t("targetAll")}</option>
+            <option value="BUILDING">{t("targetBuilding")}</option>
+            <option value="FLOOR">{t("targetFloor")}</option>
+            <option value="APARTMENTS">{t("targetApartments")}</option>
           </Select>
         </div>
         <div>
-          <Label htmlFor="targetIds">Target IDs (comma separated)</Label>
-          <Input id="targetIds" name="targetIds" placeholder="Only for building/floor/apartments" />
+          <Label htmlFor="targetIds">{t("targetIds")}</Label>
+          <Input id="targetIds" name="targetIds" placeholder="id1, id2" />
         </div>
         <div>
-          <Label htmlFor="publishAt">Publish at</Label>
+          <Label htmlFor="publishAt">{t("publishAt")}</Label>
           <Input id="publishAt" name="publishAt" type="datetime-local" />
         </div>
         <div>
-          <Label htmlFor="expiresAt">Expires at</Label>
+          <Label htmlFor="expiresAt">{t("expiresAt")}</Label>
           <Input id="expiresAt" name="expiresAt" type="datetime-local" />
         </div>
       </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sendSms" value="yes" /> Also send SMS</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sendSms" value="yes" /> {t("sendSms")}</label>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" disabled={pending}>{pending ? "Publishing..." : "Publish"}</Button>
+      <Button type="submit" disabled={pending}>{pending ? common("loading") : t("publish")}</Button>
     </form>
   );
 }

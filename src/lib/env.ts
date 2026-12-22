@@ -18,6 +18,12 @@ const envSchema = z.object({
   PAYMENT_WEBHOOK_SECRET: z.string().default("dev-webhook-secret"),
   SSLCOMMERZ_STORE_ID: z.string().optional(),
   SSLCOMMERZ_STORE_PASSWORD: z.string().optional(),
+  // Chromium used for HTML-to-PDF (Bangla shaping). Defaults to installed Edge/Chrome.
+  CHROMIUM_PATH: z.string().optional(),
+  CHROMIUM_CHANNEL: z.string().optional(),
+  PDF_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).default(30_000),
+  // Public invoice/receipt link lifetime.
+  INVOICE_LINK_EXPIRES_DAYS: z.coerce.number().int().min(1).max(3_650).default(90),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 
@@ -39,6 +45,10 @@ const parsed = envSchema.safeParse({
   PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET,
   SSLCOMMERZ_STORE_ID: process.env.SSLCOMMERZ_STORE_ID,
   SSLCOMMERZ_STORE_PASSWORD: process.env.SSLCOMMERZ_STORE_PASSWORD,
+  CHROMIUM_PATH: process.env.CHROMIUM_PATH,
+  CHROMIUM_CHANNEL: process.env.CHROMIUM_CHANNEL,
+  PDF_TIMEOUT_MS: process.env.PDF_TIMEOUT_MS,
+  INVOICE_LINK_EXPIRES_DAYS: process.env.INVOICE_LINK_EXPIRES_DAYS,
   NODE_ENV: process.env.NODE_ENV,
 });
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   BarChart3,
   Building2,
@@ -22,25 +23,28 @@ import {
 } from "lucide-react";
 import { logoutAction } from "@/modules/auth/actions";
 import { ProfileMenu, type ProfileUser } from "@/components/layout/profile-menu";
+import { NotificationBell } from "@/modules/notifications/components/notification-bell";
+import { LanguageSwitcher } from "@/i18n/components/language-switcher";
 import { cn } from "@/lib/utils";
 
 const nav = [
-  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/admins", label: "Admins", icon: ShieldCheck, roles: ["SUPER_ADMIN"] },
-  { href: "/admin/properties", label: "Properties", icon: Building2, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/tenants", label: "Tenants", icon: Users, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/billing", label: "Billing", icon: Receipt, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/payments", label: "Payments", icon: CreditCard, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/reports", label: "Reports", icon: BarChart3, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/announcements", label: "Announcements", icon: Megaphone, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/sms", label: "SMS", icon: MessageSquare, roles: ["SUPER_ADMIN"] },
-  { href: "/admin/audit-log", label: "Audit log", icon: ScrollText, roles: ["ADMIN", "SUPER_ADMIN"] },
-  { href: "/admin/settings", label: "Settings", icon: Settings, roles: ["SUPER_ADMIN"] },
+  { href: "/admin/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/admins", labelKey: "nav.admins", icon: ShieldCheck, roles: ["SUPER_ADMIN"] },
+  { href: "/admin/properties", labelKey: "nav.properties", icon: Building2, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/tenants", labelKey: "nav.tenants", icon: Users, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/billing", labelKey: "nav.billing", icon: Receipt, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/payments", labelKey: "nav.payments", icon: CreditCard, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/reports", labelKey: "nav.reports", icon: BarChart3, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/announcements", labelKey: "nav.announcements", icon: Megaphone, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/sms", labelKey: "nav.sms", icon: MessageSquare, roles: ["SUPER_ADMIN"] },
+  { href: "/admin/audit-log", labelKey: "nav.auditLog", icon: ScrollText, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/settings", labelKey: "nav.settings", icon: Settings, roles: ["SUPER_ADMIN"] },
 ] as const;
 
 export function AdminShell({ children, user }: { children: React.ReactNode; user: ProfileUser }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const t = useTranslations();
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const items = nav.filter((item) => (item.roles as readonly string[]).includes(user.role));
 
@@ -49,14 +53,18 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-brand-700/95 px-4 text-white shadow-sm backdrop-blur lg:px-6">
         <Link href="/admin/dashboard" className="flex items-center gap-2 font-semibold tracking-tight">
           <Home className="h-5 w-5" />
-          <span>Rent Manager</span>
+          <span className="hidden sm:inline">{t("common.appName")}</span>
         </Link>
         <div className="hidden flex-1 justify-center md:flex">
           <div className="w-full max-w-xl rounded-lg bg-white/10 px-4 py-2 text-sm text-white/70">
-            {user.role === "SUPER_ADMIN" ? "Platform control · all admin workspaces" : "Property management dashboard"}
+            {user.role === "SUPER_ADMIN" ? t("common.workspaceSubtitle") : t("common.adminSubtitle")}
           </div>
         </div>
-        <ProfileMenu user={user} />
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher />
+          <NotificationBell role={user.role} />
+          <ProfileMenu user={user} />
+        </div>
       </header>
 
       <div className="flex">
@@ -87,7 +95,7 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
                 <Link
                   key={item.href}
                   href={item.href}
-                  title={collapsed ? item.label : undefined}
+                  title={collapsed ? t(item.labelKey) : undefined}
                   className={cn(
                     "flex items-center rounded-xl py-2.5 text-sm font-medium transition",
                     collapsed ? "justify-center px-2" : "gap-3 px-3",
@@ -95,7 +103,7 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
                   )}
                 >
                   <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "text-brand-800" : "text-slate-400")} />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
+                  {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
                 </Link>
               );
             })}
@@ -105,14 +113,14 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
             <form action={logoutAction} className={collapsed ? "" : "w-full"}>
               <button
                 type="submit"
-                title="Sign out"
+                title={t("common.signOut")}
                 className={cn(
                   "flex items-center rounded-xl text-sm font-medium text-slate-500 transition hover:bg-red-50 hover:text-red-600",
                   collapsed ? "h-10 w-10 justify-center" : "w-full gap-3 px-3 py-2.5"
                 )}
               >
                 <LogOut className="h-[18px] w-[18px]" />
-                {!collapsed && "Sign out"}
+                {!collapsed && t("common.signOut")}
               </button>
             </form>
           </div>
@@ -132,7 +140,7 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
               className={cn("flex flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px]", active ? "text-brand-700" : "text-slate-600")}
             >
               <Icon className="h-5 w-5" />
-              <span className="max-w-full truncate">{item.label}</span>
+              <span className="max-w-full truncate">{t(item.labelKey)}</span>
             </Link>
           );
         })}

@@ -1,8 +1,8 @@
-export const PAYMENT_SMS_PLACEHOLDERS = ["tenantName", "amount", "month", "unit", "receiptNo", "orgName"] as const;
+export const PAYMENT_SMS_PLACEHOLDERS = ["tenantName", "amount", "month", "unit", "receiptNo", "invoiceLink", "orgName"] as const;
 export type PaymentSmsPlaceholder = (typeof PAYMENT_SMS_PLACEHOLDERS)[number];
 
 export const DEFAULT_PAYMENT_SMS_TEMPLATE =
-  "Hi {{tenantName}}, we received {{amount}} for {{month}} (Unit {{unit}}). Receipt: {{receiptNo}}. Thank you - {{orgName}}";
+  "Dear {{tenantName}}, we received {{amount}} for {{month}}. Invoice: {{invoiceLink}} - {{orgName}}";
 
 /**
  * Replaces {{placeholder}} tokens. Unknown placeholders are left untouched so a

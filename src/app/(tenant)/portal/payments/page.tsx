@@ -4,51 +4,95 @@ import { connectDB } from "@/lib/db";
 import { PaymentModel } from "@/modules/billing/model";
 import { PageTitle, Card, CardContent, Badge } from "@/components/ui/primitives";
 import { Modal } from "@/components/ui/modal";
-import { formatMoney } from "@/lib/money";
+import { getLocale, getTranslations } from "next-intl/server";
+import { getTenancyStatement } from "@/modules/payments/service";
+import { PaymentSummaryCard } from "@/modules/payments/components/payment-summary-card";
+import { TenancyMonthsTable } from "@/modules/payments/components/tenancy-months-table";
+import { LedgerStatement } from "@/modules/payments/components/ledger-statement";
+import { TenantPaymentBanner } from "@/modules/payments/components/tenant-payment-banner";
 import { SubmitClaimForm } from "@/modules/payments/components/submit-claim-form";
 import { getPaymentSmsStatuses } from "@/modules/sms/service";
 import { SmsStatusBadge } from "@/modules/sms/components/sms-status-badge";
+import { formatDateTimeDhaka, formatMoneyLocalized } from "@/lib/format";
 import { Plus } from "lucide-react";
 
-
-export default async function TenantPaymentsPage() {
+export default async function TenantPaymentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string; from?: string; to?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user?.tenancyId) return null;
+  const filter = await searchParams;
   await connectDB();
-  const payments = await PaymentModel.find({ tenancyId: user.tenancyId }).sort({ paidAt: -1 }).lean();
+  const [payments, statement, t, statusT, locale] = await Promise.all([
+    PaymentModel.find({ tenancyId: user.tenancyId }).sort({ paidAt: -1 }).lean(),
+    getTenancyStatement(user.tenancyId, user, {
+      type: filter.type || undefined,
+      from: filter.from ? new Date(`${filter.from}T00:00:00`) : undefined,
+      to: filter.to ? new Date(`${filter.to}T23:59:59`) : undefined,
+    }),
+    getTranslations(),
+    getTranslations("status"),
+    getLocale(),
+  ]);
   // Tenants only see the SMS state of their own payments, never the SMS log.
-  const smsStatuses = await getPaymentSmsStatuses(payments.map((p: any) => String(p._id)));
+  const smsStatuses = await getPaymentSmsStatuses(payments.map((payment: any) => String(payment._id)));
+
   return (
     <>
       <PageTitle
-        title="Payments"
-        subtitle="Submit an offline payment claim or view your history"
+        title={t("tenant.myPayments")}
+        subtitle={t("tenant.myPaymentsSubtitle")}
         action={
-          <Modal title="Submit a payment claim" description="Your admin will confirm the payment." trigger={<><Plus className="mr-2 h-4 w-4" /> Submit claim</>}>
+          <Modal title={t("payments.claimTitle")} description={t("payments.claimDescription")} trigger={<><Plus className="mr-2 h-4 w-4" /> {t("payments.claimSubmit")}</>}>
             <SubmitClaimForm />
           </Modal>
         }
       />
-      <h2 className="mb-3 font-semibold">Payment history</h2>
-      <div className="space-y-3">
-        {payments.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">No payments recorded yet.</CardContent></Card> : payments.map((p: any) => (
-          <Card key={String(p._id)}>
-            <CardContent className="flex items-center justify-between p-4 text-sm">
-              <div>
-                <p className="font-medium">{p.method.replace("_", " ")} · {new Date(p.paidAt).toLocaleDateString()}</p>
-                <p className="text-xs text-slate-500">{p.receiptNo || p.reference || ""}</p>
-                {p.status === "CONFIRMED" && p.receiptNo && <a href={`/api/payments/${p._id}/receipt.pdf`} className="mt-1 inline-block text-xs text-brand-700">Download receipt</a>}
-              </div>
-              <div className="text-right">
-                <p className="font-semibold">{formatMoney(p.amount)}</p>
-                <div className="mt-1 flex flex-wrap justify-end gap-1">
-                  <Badge tone={p.status === "CONFIRMED" ? "green" : p.status === "REJECTED" ? "red" : "amber"}>{p.status}</Badge>
-                  {p.status === "CONFIRMED" && <SmsStatusBadge status={smsStatuses.get(String(p._id))} />}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+
+      <div className="space-y-5">
+        <TenantPaymentBanner statement={statement} />
+        <PaymentSummaryCard statement={statement} />
+
+        <Card>
+          <CardContent className="space-y-6">
+            <TenancyMonthsTable statement={statement} />
+            <div className="border-t border-slate-100 pt-5">
+              <LedgerStatement statement={statement} tenancyId={user.tenancyId} filter={filter} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <div>
+          <h2 className="mb-3 font-semibold">{t("payments.history")}</h2>
+          <div className="space-y-3">
+            {payments.length === 0 ? (
+              <Card><CardContent className="p-5 text-sm text-slate-600">{t("payments.noHistory")}</CardContent></Card>
+            ) : payments.map((payment: any) => (
+              <Card key={String(payment._id)}>
+                <CardContent className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium">{t(`methods.${payment.method}` as never)} · {formatDateTimeDhaka(payment.paidAt, locale)}</p>
+                    <p className="text-xs text-slate-500">{payment.receiptNo || payment.reference || ""}</p>
+                    {payment.status === "CONFIRMED" && payment.receiptNo && (
+                      <a href={`/api/payments/${payment._id}/receipt.pdf`} className="mt-1 inline-block text-xs text-brand-700">
+                        {t("payments.downloadReceipt")}
+                      </a>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold">{formatMoneyLocalized(payment.amount, locale)}</p>
+                    <div className="mt-1 flex flex-wrap justify-end gap-1">
+                      <Badge tone={payment.status === "CONFIRMED" ? "green" : payment.status === "REJECTED" ? "red" : "amber"}>{statusT(payment.status)}</Badge>
+                      {payment.status === "CONFIRMED" && <SmsStatusBadge status={smsStatuses.get(String(payment._id))} />}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
       </div>
     </>
   );

@@ -1,12 +1,14 @@
 import { getCurrentUser } from "@/lib/current-user";
 import { AppError } from "@/lib/errors";
-import { generateReceiptPdf } from "@/lib/pdf";import { requireAdmin } from "@/lib/rbac";
+import { generateReceiptPdf } from "@/lib/pdf";
+import { requireAdmin } from "@/lib/rbac";
 import { getPayment } from "@/modules/payments/repository";
 import { connectDB } from "@/lib/db";
 import { ApartmentModel } from "@/modules/properties/model";
 import { TenancyModel, TenantProfileModel } from "@/modules/tenancies/model";
 import { getSettings } from "@/modules/settings/service";
 import { getPaymentSmsStatus } from "@/modules/sms/service";
+import { getLocale } from "next-intl/server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +26,12 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     if (user.role !== "TENANT") requireAdmin(user);
 
     await connectDB();
-    const [tenancy, apartment, settings, smsStatus] = await Promise.all([
+    const [tenancy, apartment, settings, smsStatus, locale] = await Promise.all([
       TenancyModel.findById(payment.tenancyId).lean(),
       ApartmentModel.findById(payment.apartmentId).lean(),
       getSettings(),
       getPaymentSmsStatus(String(payment._id)),
+      getLocale(),
     ]);
     const profile = tenancy ? await TenantProfileModel.findById(tenancy.tenantProfileId).lean() : null;
     const pdf = await generateReceiptPdf(payment, {
@@ -37,6 +40,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       tenantName: profile?.fullName || user.name,
       unit: apartment?.unitCode || "—",
       smsStatus,
+      locale,
     });
     return new Response(new Uint8Array(pdf), {
       status: 200,

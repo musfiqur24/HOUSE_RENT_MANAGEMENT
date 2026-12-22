@@ -5,7 +5,7 @@ import { assertOwner, type Viewer } from "@/lib/access";
 import { hashPassword } from "@/lib/password";
 import { randomPassword } from "@/lib/utils";
 import { toMinor } from "@/lib/money";
-import { withTransaction } from "@/lib/transaction";
+import { runInTransaction } from "@/lib/transaction";
 import { UserModel } from "@/modules/auth/model";
 import { ApartmentModel } from "@/modules/properties/model";
 import { writeAudit } from "@/modules/audit/service";
@@ -42,8 +42,10 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
   const generatedPassword = randomPassword(12);
   const passwordHash = await hashPassword(generatedPassword);
 
-  return withTransaction(async (session: ClientSession) => {
-    let profile = await TenantProfileModel.findOne({ phone: data.phone.trim() }).session(session).lean();
+  return runInTransaction(async (session: ClientSession | undefined) => {
+    let profileQuery = TenantProfileModel.findOne({ phone: data.phone.trim() });
+    if (session) profileQuery = profileQuery.session(session);
+    let profile = await profileQuery.lean();
     const profileData = {
       ownerId,
       fullName: data.fullName,
@@ -66,7 +68,9 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
       await TenantProfileModel.findByIdAndUpdate(profile._id, profileData, { session });
     }
 
-    let user = await UserModel.findOne({ phone: data.phone.trim() }).session(session);
+    let userQuery = UserModel.findOne({ phone: data.phone.trim() });
+    if (session) userQuery = userQuery.session(session);
+    let user = await userQuery;
     if (user) {
       // Returning tenant: rotate credentials and bump tokenVersion to invalidate all old sessions.
       user.passwordHash = passwordHash;
@@ -98,6 +102,7 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
         tenantProfileId: profile._id,
         userId: user._id,
         startDate: new Date(data.startDate),
+        leaseEndDate: data.leaseEndDate ? new Date(data.leaseEndDate) : undefined,
         status: "ACTIVE",
         monthlyRent: toMinor(data.monthlyRent),
         baseRent: toMinor(data.monthlyRent),
@@ -145,8 +150,10 @@ export async function endTenancy(actorId: string, input: unknown, viewer?: Viewe
   await connectDB();
   let notifiedOwnerId: string | undefined;
 
-  return withTransaction(async (session: ClientSession) => {
-    const tenancy = await TenancyModel.findById(data.tenancyId).session(session);
+  return runInTransaction(async (session: ClientSession | undefined) => {
+    let tenancyQuery = TenancyModel.findById(data.tenancyId);
+    if (session) tenancyQuery = tenancyQuery.session(session);
+    const tenancy = await tenancyQuery;
     if (!tenancy || tenancy.status !== "ACTIVE") throw new AppError("Active tenancy not found", 404, "NOT_FOUND");
     if (viewer) assertOwner(viewer, (tenancy as any).ownerId);
     const ownerId = (tenancy as any).ownerId ? String((tenancy as any).ownerId) : viewer?.sub;

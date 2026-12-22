@@ -31,6 +31,9 @@ const invoiceSchema = new Schema(
     issuedAt: { type: Date },
     dueDate: { type: Date, index: true },
     invoiceNo: { type: String, index: true },
+    dueSoonNotifiedAt: { type: Date },
+    overdueNotifiedAt: { type: Date },
+    lateFeeAppliedAt: { type: Date },
   },
   { timestamps: true }
 );
@@ -60,6 +63,8 @@ const paymentSchema = new Schema(
     proofUrl: { type: String },
     source: { type: String, enum: ["ADMIN", "TENANT_CLAIM", "GATEWAY"], default: "ADMIN" },
     note: { type: String },
+    // Frozen at confirmation so a receipt never changes after the fact.
+    receiptSnapshot: { type: Schema.Types.Mixed },
   },
   { timestamps: true }
 );

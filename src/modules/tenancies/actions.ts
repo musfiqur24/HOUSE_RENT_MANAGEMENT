@@ -25,6 +25,7 @@ export async function assignTenancyAction(_prev: unknown, formData: FormData) {
       emergencyRelation: formData.get("emergencyRelation") || "",
       notes: formData.get("notes") || "",
       startDate: formData.get("startDate"),
+      leaseEndDate: formData.get("leaseEndDate") || "",
       monthlyRent: formData.get("monthlyRent"),
       deposit: formData.get("deposit") || 0,
       billingDay: formData.get("billingDay") || 1,

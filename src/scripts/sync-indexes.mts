@@ -30,6 +30,8 @@ const { AnnouncementModel, NotificationModel } = await import("../modules/notifi
 const { SmsLogModel } = await import("../modules/sms/model");
 const { AuditLogModel } = await import("../modules/audit/model");
 const { SettingsModel } = await import("../modules/settings/model");
+const { LedgerEntryModel, LedgerSequenceModel } = await import("../modules/ledger/model");
+const { PaymentAllocationModel, InvoiceAccessTokenModel } = await import("../modules/payments/model");
 
 const models = [
   UserModel,
@@ -45,6 +47,10 @@ const models = [
   SmsLogModel,
   AuditLogModel,
   SettingsModel,
+  LedgerEntryModel,
+  LedgerSequenceModel,
+  PaymentAllocationModel,
+  InvoiceAccessTokenModel,
 ];
 
 async function main() {

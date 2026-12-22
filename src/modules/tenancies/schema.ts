@@ -17,6 +17,7 @@ export const tenantProfileSchema = z.object({
 export const assignTenancySchema = tenantProfileSchema.extend({
   apartmentId: z.string().min(1, "Apartment is required"),
   startDate: z.string().min(1, "Start date is required"),
+  leaseEndDate: z.string().optional().or(z.literal("")),
   monthlyRent: z.coerce.number().min(0),
   deposit: z.coerce.number().min(0).default(0),
   billingDay: z.coerce.number().int().min(1).max(28).default(1),

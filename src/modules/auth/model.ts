@@ -16,6 +16,11 @@ const userSchema = new Schema(
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     tenantProfileId: { type: Schema.Types.ObjectId, ref: "TenantProfile" },
     activeTenancyId: { type: Schema.Types.ObjectId, ref: "Tenancy" },
+    // UI language preference (en | bn). Also mirrored in the NEXT_LOCALE cookie.
+    locale: { type: String, enum: ["en", "bn"], default: "en" },
+    notificationPrefs: {
+      mutedTypes: { type: [String], default: [] },
+    },
   },
   { timestamps: true }
 );

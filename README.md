@@ -35,7 +35,11 @@ npm run db:sync-indexes
 - `npm run start` - start production server
 - `npm run lint` - ESLint
 - `npm run typecheck` - TypeScript check
+- `npm test` - unit tests (allocation, ledger running balance)
+- `npm run i18n:check` - fail if en/bn message keys differ
 - `npm run seed` - seed the super admin (no demo data)
+- `npm run seed:demo` - create a re-runnable demo workspace (2 buildings, partial/lump-sum/credit payments, ended tenancy) for reports and PDF QA
+- `npm run db:reset-demo` - remove all demo data but keep the super admin and settings (`-- --yes` to delete)
 
 ## Architecture
 - **Next.js App Router + TypeScript (strict)** with Server Components and Server Actions.
@@ -46,7 +50,9 @@ npm run db:sync-indexes
 - **Route groups**: `(auth)` for login/password change, `(admin)` for admin portal, `(tenant)` for tenant portal.
 
 ## Docs
-- [`docs/decisions.md`](docs/decisions.md) - key product/engineering decisions and assumptions (money, auth, RBAC, payments, webhooks, tenancy lifecycle, defaults).
+- [`docs/decisions.md`](docs/decisions.md) - key product/engineering decisions and assumptions (money, auth, RBAC, payments, ledger, reports, i18n, PDFs, tenancy lifecycle, defaults).
+- [`docs/reports.md`](docs/reports.md) - report engine, registry, RBAC, aggregation semantics, CSV/PDF exports and the report catalog.
+- [`docs/i18n.md`](docs/i18n.md) - next-intl setup, cookie locale strategy, message namespaces, Bangla fonts/PDF shaping and coverage.
 - [`docs/multitenancy.md`](docs/multitenancy.md) - SaaS roles, ownership model, query isolation and enforcement layers.
 - [`docs/security-audit.md`](docs/security-audit.md) - auth/JWT/cookie model, findings and fixes.
 - [`docs/deployment.md`](docs/deployment.md) - local Docker, Vercel/env setup, cron endpoints, MongoDB replica set, webhook setup, and security checklist.
@@ -59,13 +65,15 @@ npm run db:sync-indexes
 - `tenants` - tenant profiles.
 - `tenancies` - assignment, move-out, tenancy history/lifecycle.
 - `billing` - charge templates, invoices, invoice generation.
-- `payments` - manual payments, claims, gateway adapter/webhooks, receipts.
-- `notifications` - in-app notification center.
+- `payments` - manual payments, claims, gateway adapter/webhooks, receipts, allocations, credit, public invoice links.
+- `ledger` - append-only per-tenancy statement entries and running balances.
+- `notifications` - in-app notification center, bell, bilingual announcements and fan-out.
 - `announcements` - targeted announcements.
 - `sms` - payment SMS logs, retries, Android gateway provider, webhooks, template settings.
 - `messaging` - SMS provider adapter, templates, logs.
 - `maintenance` - tenant maintenance requests (optional).
-- `reports` - collection/dues/ledger reports.
+- `reports` - report registry, typed query, aggregation pipelines, CSV/PDF exports.
+- `dashboard` - short-cached admin KPI/chart/list aggregations.
 - `settings` - org settings, utility catalog, templates.
 - `audit` - audit log.
 

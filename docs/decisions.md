@@ -63,3 +63,41 @@ This document records implementation choices made for the Home Rental Management
 - Webhook payload schema should be tightened per real provider contract.
 - Rate limiting/abuse protection for auth and webhook endpoints should be added at the edge for production.
 - Automated tests are not tracked in this repository; rely on `npm run typecheck`, `npm run build` and manual QA before releasing.
+
+## 13. Payments ledger, reports, i18n and PDFs
+
+### Payments, allocation and credit
+- **Ledger is append-only and authoritative for statements.** `LedgerEntry` rows have `debit`, `credit` and a stored `runningBalance` (`previous + debit - credit`). Corrections are `REVERSAL` rows; payments are never deleted.
+- **Credit is derived, not a stored wallet.** Credit = confirmed payment money − effective `PaymentAllocation` rows (payment-backed and credit-applied), clamped at zero. A `CREDIT_APPLIED` ledger row is informational (zero net) because the receivable was already reduced by the overpayment credit and the invoice debit; it records that credit was consumed.
+- **Allocation is FIFO** by due date then period. An explicit admin override replaces FIFO for the listed invoices; any remainder becomes credit (per the requirement). A single preferred invoice (the legacy `invoiceId` input) is allocated first and the remainder continues FIFO.
+- **Auto-apply:** held credit is applied when an invoice is issued, inside the same transaction (`issueInvoice`).
+- **Reversals unwind credit:** reversing a payment restores its invoice allocations; if the reversal removes credit already applied to other invoices, those credit allocations are unwound newest-first with additional reversal rows.
+- **Receipt snapshot:** on confirmation the payment stores an immutable `receiptSnapshot` (amounts, method, allocations by period). PDFs regenerate from it; later renames or edits cannot change an issued receipt.
+- **Manual payments confirm immediately** (existing rule) and allocate FIFO. The allocation override UI is on pending-claim approval; the service/API also accepts explicit allocations for manual payments. A two-step manual confirmation was not introduced to avoid changing existing payment rules.
+- **Transactions:** MongoDB transactions are the primary path. On a standalone MongoDB in development only, `runInTransaction` retries the callback without a session and logs a warning; production never falls back. Docker Compose runs a replica set.
+
+### Public invoice links
+- 32 random bytes, base64url, shown once. Only a SHA-256 hash is stored. Resolution is by hash plus a constant-time comparison, with expiry, revocation, view counters and generic 404s for every invalid state.
+- Public pages expose only that payment/receipt, use `noindex`, mask the phone to its last four digits and never link into the portal.
+
+### Reports
+- **Collected** in rent reports is `Invoice.paidAmount` (allocation-based); collection reports use confirmed `Payment.amount` by `paidAt`. Both are documented in `docs/reports.md`.
+- Report totals are computed by MongoDB aggregation `$facet` branches, not in the browser. Exports reuse the exact same `runReport` pipeline as the UI and are audit-logged.
+- Report exports are capped at 5,000 rows per page for safety; the UI caps page size at 100.
+- Dashboard aggregates are cached in-process for 30 seconds per viewer/filter key (no cross-workspace sharing). Use Redis if multiple instances need shared caching.
+
+### PDFs
+- **HTML → PDF via headless Chromium** (`playwright-core` using installed Edge/Chrome or `CHROMIUM_PATH`) because pure-JS PDF libraries mis-shape Bangla conjuncts. Noto Sans Bengali and Inter are embedded as base64. Rendering is limited to two concurrent jobs with a timeout (`PDF_TIMEOUT_MS`, default 30s).
+
+### i18n
+- **next-intl with a cookie locale and no URL prefix**, mirrored to `User.locale`; documented in `docs/i18n.md`. This was chosen so existing deep links keep working. Root layout resolves the locale server-side, so there is no flicker.
+- Bangla translations cover all new and core surfaces; older screens still contain English literals and are a tracked follow-up (the key-parity script guards whatever has been extracted).
+
+### Tenancy and notifications
+- **`leaseEndDate`** was added to tenancies (optional) so "leases ending soon" is real data instead of guessing from `endDate` (which is only set at move-out).
+- Tenant notifications carry `tenantScopeId`; a returning tenant only sees notifications from their current tenancy. Per-user `notificationPrefs.mutedTypes` can mute categories.
+- Announcements are bilingual; fan-out is batched (500 per insert) and targets only active tenancies. Scheduled announcements are fanned out by the cron endpoint. After deploying this change, set `fanoutAt` on already-delivered legacy announcements to avoid re-notifying them.
+
+### Local development
+- `npm run seed:demo` creates a re-runnable demo workspace (partial payment, two-month gap + lump sum, overpayment credit, ended tenancy, two buildings) for reports/PDF QA. It deletes only its own demo-owned records first.
+- On this machine the local MongoDB is standalone, so development uses the documented transaction fallback; the Docker Compose replica set is the production-shaped setup.

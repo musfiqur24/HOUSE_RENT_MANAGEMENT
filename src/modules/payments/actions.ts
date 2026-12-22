@@ -6,7 +6,24 @@ import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin, requireTenant } from "@/lib/rbac";
 import { toMinor } from "@/lib/money";
 import { manualPaymentSchema, claimPaymentSchema } from "./schema";
-import { recordPayment, approveClaim, reversePayment } from "./service";
+import {
+  approveClaim,
+  recordPayment,
+  regenerateInvoiceAccessLink,
+  rejectClaim,
+  reversePayment,
+  revokeInvoiceAccessLink,
+} from "./service";
+
+function revalidatePaymentSurfaces(paymentId?: string) {
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/billing");
+  revalidatePath("/admin/reports");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/portal/payments");
+  revalidatePath("/portal/invoices");
+  if (paymentId) revalidatePath(`/admin/payments/${paymentId}`);
+}
 
 export async function recordManualPaymentAction(_prev: unknown, formData: FormData) {
   try {
@@ -33,8 +50,7 @@ export async function recordManualPaymentAction(_prev: unknown, formData: FormDa
       note: data.note || undefined,
       viewer: session,
     });
-    revalidatePath("/admin/payments");
-    revalidatePath("/admin/billing");
+    revalidatePaymentSurfaces(String(payment._id));
     return ok({ id: String(payment._id), receiptNo: payment.receiptNo }, "Payment recorded and allocated");
   } catch (err) {
     return actionError(err);
@@ -67,46 +83,35 @@ export async function submitPaymentClaimAction(_prev: unknown, formData: FormDat
   }
 }
 
-export async function approveClaimAction(formData: FormData) {
+/** Approves a claim. Optional invoice/amount rows override FIFO. */
+export async function approveClaimAction(_prev: unknown, formData: FormData) {
   try {
     const session = await getCurrentUser();
     requireAdmin(session);
-    await approveClaim(session.sub, String(formData.get("paymentId")), session);
-    revalidatePath("/admin/payments");
+    const paymentId = String(formData.get("paymentId"));
+    const invoiceIds = formData.getAll("invoiceId").map(String);
+    const amounts = formData.getAll("allocation").map((value) => Number(value || 0));
+    const override = invoiceIds
+      .map((invoiceId, index) => ({ invoiceId, amount: toMinor(amounts[index] || 0) }))
+      .filter((allocation) => allocation.invoiceId && allocation.amount > 0);
+    await approveClaim(session.sub, paymentId, session, override.length ? override : undefined);
+    revalidatePaymentSurfaces(paymentId);
+    return ok(undefined, "Claim approved and allocated");
   } catch (err) {
-    console.error(err);
+    return actionError(err);
   }
 }
 
-export async function rejectClaimAction(formData: FormData) {
+export async function rejectClaimAction(_prev: unknown, formData: FormData) {
   try {
     const session = await getCurrentUser();
     requireAdmin(session);
-    const { connectDB } = await import("@/lib/db");
-    const { PaymentModel } = await import("@/modules/billing/model");
-    const { ownerFilter } = await import("@/lib/access");
-    await connectDB();
-    const payment = await PaymentModel.findOneAndUpdate({ _id: String(formData.get("paymentId")), ...ownerFilter(session) }, { status: "REJECTED", approvedBy: session.sub }, { new: true }).lean();
-    if (payment) {
-      const { TenancyModel } = await import("@/modules/tenancies/model");
-      const { notifyUsers } = await import("@/modules/notifications/service");
-      const tenancy = await TenancyModel.findById(payment.tenancyId).lean();
-      if (tenancy) await notifyUsers({ userIds: [String(tenancy.userId)], type: "PAYMENT_CLAIM_REJECTED", title: "Payment claim rejected", body: `Your claim for ${(payment.amount / 100).toFixed(2)} was rejected. Please contact your admin.`, link: "/portal/payments" });
-    }
-    revalidatePath("/admin/payments");
+    const paymentId = String(formData.get("paymentId"));
+    await rejectClaim(session.sub, paymentId, String(formData.get("reason") || "") || undefined, session);
+    revalidatePaymentSurfaces(paymentId);
+    return ok(undefined, "Claim rejected");
   } catch (err) {
-    console.error(err);
-  }
-}
-
-export async function reversePaymentFormAction(formData: FormData) {
-  try {
-    const session = await getCurrentUser();
-    requireAdmin(session);
-    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"), session);
-    revalidatePath("/admin/payments");
-  } catch (err) {
-    console.error(err);
+    return actionError(err);
   }
 }
 
@@ -114,9 +119,48 @@ export async function reversePaymentAction(_prev: unknown, formData: FormData) {
   try {
     const session = await getCurrentUser();
     requireAdmin(session);
-    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"), session);
-    revalidatePath("/admin/payments");
+    const paymentId = String(formData.get("paymentId"));
+    await reversePayment(session.sub, paymentId, String(formData.get("reason") || "Correction"), session);
+    revalidatePaymentSurfaces(paymentId);
     return ok(undefined, "Payment reversed");
+  } catch (err) {
+    return actionError(err);
+  }
+}
+
+/** Form-action variant kept for compact tables. */
+export async function reversePaymentFormAction(formData: FormData) {
+  try {
+    const session = await getCurrentUser();
+    requireAdmin(session);
+    await reversePayment(session.sub, String(formData.get("paymentId")), String(formData.get("reason") || "Correction"), session);
+    revalidatePaymentSurfaces(String(formData.get("paymentId")));
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+export async function regenerateInvoiceLinkAction(_prev: unknown, formData: FormData) {
+  try {
+    const session = await getCurrentUser();
+    requireAdmin(session);
+    const paymentId = String(formData.get("paymentId"));
+    const link = await regenerateInvoiceAccessLink(session.sub, paymentId, session);
+    revalidatePaymentSurfaces(paymentId);
+    return ok({ url: link.url }, "New invoice link generated. Copy it now — it is shown only once.");
+  } catch (err) {
+    return actionError(err);
+  }
+}
+
+export async function revokeInvoiceLinkAction(_prev: unknown, formData: FormData) {
+  try {
+    const session = await getCurrentUser();
+    requireAdmin(session);
+    const paymentId = String(formData.get("paymentId"));
+    await revokeInvoiceAccessLink(session.sub, String(formData.get("linkId")), session);
+    revalidatePaymentSurfaces(paymentId);
+    return ok(undefined, "Invoice link revoked");
   } catch (err) {
     return actionError(err);
   }

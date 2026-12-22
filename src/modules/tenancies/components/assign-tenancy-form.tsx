@@ -20,6 +20,10 @@ export function AssignTenancyForm({ apartments }: { apartments: { id: string; co
           <Input id="startDate" name="startDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
         </div>
         <div>
+          <Label htmlFor="leaseEndDate">Lease end date (optional)</Label>
+          <Input id="leaseEndDate" name="leaseEndDate" type="date" />
+        </div>
+        <div>
           <Label htmlFor="fullName">Full name</Label>
           <Input id="fullName" name="fullName" required />
         </div>

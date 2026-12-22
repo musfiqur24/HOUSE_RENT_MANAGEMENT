@@ -1,12 +1,15 @@
 ﻿import { connectDB } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { assertOwner, type Viewer } from "@/lib/access";
-import { toMinor } from "@/lib/money";
+import { formatMoney, toMinor } from "@/lib/money";
 import { monthKey } from "@/lib/utils";
+import { runInTransaction } from "@/lib/transaction";
 import { TenancyModel } from "@/modules/tenancies/model";
 import { InvoiceModel } from "./model";
 import { writeAudit } from "@/modules/audit/service";
 import { notifyUsers } from "@/modules/notifications/service";
+import { postLedgerEntry } from "@/modules/ledger/service";
+import { applyCreditToInvoice, ensureLedgerBackfill } from "@/modules/payments/service";
 
 export type InvoiceLine = { name: string; amount: number; type?: "FIXED" | "VARIABLE" | "ADJUSTMENT" };
 
@@ -67,30 +70,68 @@ export async function generateInvoice(input: { tenancyId: string; period?: strin
   return { invoice, created: true };
 }
 
-/** Issues a draft invoice, locking its line items and notifying the tenant. */
+/** Issues a draft invoice, locks its line items, ledgers the debit, applies credit and notifies the tenant. */
 export async function issueInvoice(actorId: string, invoiceId: string, viewer?: Viewer) {
   await connectDB();
-  const invoice = await InvoiceModel.findById(invoiceId);
-  if (!invoice) throw new AppError("Invoice not found", 404, "NOT_FOUND");
-  if (viewer) assertOwner(viewer, (invoice as any).ownerId);
-  if (invoice.status !== "DRAFT") throw new AppError("Only draft invoices can be issued", 409, "INVALID_STATUS");
-  const before = { status: invoice.status };
-  invoice.status = "ISSUED";
-  invoice.issuedAt = new Date();
-  await invoice.save();
-  await writeAudit({ ownerId: (invoice as any).ownerId ? String((invoice as any).ownerId) : undefined, actorId, action: "invoice.issue", entityType: "Invoice", entityId: String(invoice._id), before, after: { status: "ISSUED" } });
+  const result = await runInTransaction(async (session) => {
+    const invoice: any = await InvoiceModel.findById(invoiceId).session(session ?? null);
+    if (!invoice) throw new AppError("Invoice not found", 404, "NOT_FOUND");
+    if (viewer) assertOwner(viewer, invoice.ownerId);
+    if (invoice.status !== "DRAFT") throw new AppError("Only draft invoices can be issued", 409, "INVALID_STATUS");
+    const before = { status: invoice.status };
+    invoice.status = "ISSUED";
+    invoice.issuedAt = new Date();
+    await invoice.save(session ? { session } : {});
 
-  const tenancy = await TenancyModel.findById(invoice.tenancyId).lean();
+    const ownerId = invoice.ownerId ? String(invoice.ownerId) : undefined;
+    await ensureLedgerBackfill(String(invoice.tenancyId), session);
+    await postLedgerEntry(
+      {
+        ownerId,
+        tenancyId: String(invoice.tenancyId),
+        date: invoice.issuedAt,
+        type: "INVOICE",
+        debit: invoice.total,
+        refType: "Invoice",
+        refId: String(invoice._id),
+        note: `Invoice ${invoice.period}`,
+        createdBy: actorId,
+        idempotencyKey: `INVOICE:${String(invoice._id)}`,
+      },
+      session
+    );
+    const creditApplied = await applyCreditToInvoice(invoice, { tenancyId: String(invoice.tenancyId), ownerId, actorId }, session);
+    await writeAudit(
+      {
+        ownerId,
+        actorId,
+        action: "invoice.issue",
+        entityType: "Invoice",
+        entityId: String(invoice._id),
+        before,
+        after: { status: invoice.status, creditApplied },
+      },
+      session
+    );
+    return { invoice, creditApplied };
+  });
+
+  const tenancy: any = await TenancyModel.findById(result.invoice.tenancyId).lean();
   if (tenancy) {
     await notifyUsers({
       userIds: [String(tenancy.userId)],
       type: "INVOICE_ISSUED",
-      title: `Invoice for ${invoice.period}`,
-      body: `Your invoice of ${(invoice.total / 100).toFixed(2)} is ready.`,
-      link: "/portal/invoices",
+      titleKey: "notifications.events.INVOICE_ISSUED.title",
+      bodyKey: "notifications.events.INVOICE_ISSUED.body",
+      params: { period: result.invoice.period, amount: formatMoney(result.invoice.total) },
+      title: `Invoice for ${result.invoice.period}`,
+      body: `Your invoice of ${(result.invoice.total / 100).toFixed(2)} is ready.`,
+      link: `/portal/invoices/${String(result.invoice._id)}`,
+      ownerId: tenancy.ownerId ? String(tenancy.ownerId) : undefined,
+      tenantScopeId: String(tenancy._id),
     });
   }
-  return invoice;
+  return result.invoice;
 }
 
 /** Records a variable utility amount on a draft invoice. */

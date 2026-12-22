@@ -67,9 +67,12 @@ async function notifyAdminsSmsFailure(log: { to?: string; attempts?: number; own
     await notifyAdmins({
       ownerId: log.ownerId ? String(log.ownerId) : undefined,
       type: "SMS_FAILED",
+      titleKey: "notifications.events.SMS_FAILED.title",
+      bodyKey: "notifications.events.SMS_FAILED.body",
+      params: { phone: maskPhone(log.to), reason: error },
       title: "Payment SMS failed",
       body: `SMS to ${maskPhone(log.to)} failed after ${log.attempts ?? 0} attempt(s): ${error}`,
-      link: "/admin/sms",
+      link: "/admin/messages",
     });
   } catch (notifyError) {
     console.error("[sms] could not notify admins", notifyError);
@@ -119,7 +122,7 @@ export async function processSmsLog(id: string): Promise<"SENT" | "RETRY" | "FAI
  * roll back a payment. The unique index on (relatedType, relatedId) guarantees
  * one SMS per payment even if this runs twice.
  */
-export async function queuePaymentReceivedSms(input: { payment: any; tenancy?: any }): Promise<string | null> {
+export async function queuePaymentReceivedSms(input: { payment: any; tenancy?: any; invoiceLink?: string }): Promise<string | null> {
   try {
     const settings = await getSmsSettings();
     if (!settings.enabled) return null;
@@ -136,12 +139,16 @@ export async function queuePaymentReceivedSms(input: { payment: any; tenancy?: a
 
     const rawPhone = (profile as any)?.phone || (user as any)?.phone || "";
     const to = normalizePhone(rawPhone);
+    const allocatedPeriods = (input.payment.receiptSnapshot?.allocations || [])
+      .map((allocation: any) => allocation.period)
+      .filter(Boolean);
     const body = renderTemplate(settings.template, {
       tenantName: (profile as any)?.fullName || (user as any)?.name || "Tenant",
       amount: formatAmount(Number(input.payment.amount || 0), settings.currency),
-      month: (invoice as any)?.period || formatMonth(input.payment.paidAt),
+      month: allocatedPeriods.length > 0 ? allocatedPeriods.join(", ") : (invoice as any)?.period || formatMonth(input.payment.paidAt),
       unit: (apartment as any)?.unitCode || "—",
       receiptNo: input.payment.receiptNo || "—",
+      invoiceLink: input.invoiceLink || "",
       orgName: settings.orgName,
     });
 

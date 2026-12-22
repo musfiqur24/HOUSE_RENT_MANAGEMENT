@@ -7,18 +7,34 @@ import { getBuilding } from "@/modules/properties/repository";
 import { ApartmentModel } from "@/modules/properties/model";
 import { connectDB } from "@/lib/db";
 import { getCurrentUser } from "@/lib/current-user";
+import { getTenancyStatement } from "@/modules/payments/service";
+import { PaymentSummaryCard } from "@/modules/payments/components/payment-summary-card";
+import { TenancyMonthsTable } from "@/modules/payments/components/tenancy-months-table";
+import { LedgerStatement } from "@/modules/payments/components/ledger-statement";
 import { EndTenancyForm, UpdateLeaseForm } from "@/modules/tenancies/components/tenancy-forms";
 
 
-export default async function TenantDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TenantDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ type?: string; from?: string; to?: string }>;
+}) {
   const { id } = await params;
+  const filter = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const tenancy = await getTenancy(id, user);
   if (!tenancy) notFound();
-  const [profile, history] = await Promise.all([
+  const [profile, history, statement] = await Promise.all([
     getTenantProfile(String((tenancy as any).tenantProfileId), user),
     listApartmentHistory(String((tenancy as any).apartmentId)),
+    getTenancyStatement(id, user, {
+      type: filter.type || undefined,
+      from: filter.from ? new Date(`${filter.from}T00:00:00`) : undefined,
+      to: filter.to ? new Date(`${filter.to}T23:59:59`) : undefined,
+    }),
   ]);
   await connectDB();
   const apartment = await ApartmentModel.findById((tenancy as any).apartmentId).lean();
@@ -54,6 +70,17 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
+          <PaymentSummaryCard statement={statement} />
+
+          <Card>
+            <CardContent className="space-y-6">
+              <TenancyMonthsTable statement={statement} />
+              <div className="border-t border-slate-100 pt-5">
+                <LedgerStatement statement={statement} tenancyId={id} filter={filter} />
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader><h2 className="font-semibold">Tenancy</h2></CardHeader>
             <CardContent>

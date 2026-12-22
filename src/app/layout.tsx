@@ -1,9 +1,30 @@
 ﻿import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// Latin UI font (Inter) with Noto Sans Bengali as the glyph fallback. Both are
+// bundled locally so Bangla renders offline and in PDFs from the same files.
+const inter = localFont({
+  src: [
+    { path: "../assets/fonts/inter-400.woff2", weight: "400", style: "normal" },
+    { path: "../assets/fonts/inter-600.woff2", weight: "600", style: "normal" },
+    { path: "../assets/fonts/inter-700.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const notoBengali = localFont({
+  src: [
+    { path: "../assets/fonts/noto-sans-bengali-400.woff2", weight: "400", style: "normal" },
+    { path: "../assets/fonts/noto-sans-bengali-600.woff2", weight: "600", style: "normal" },
+    { path: "../assets/fonts/noto-sans-bengali-700.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-bengali",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: { default: "Rent Manager", template: "%s · Rent Manager" },
@@ -11,10 +32,20 @@ export const metadata: Metadata = {
   applicationName: "Rent Manager",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await getLocale();
+  const messages = await getMessages();
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full bg-app text-slate-900">{children}</body>
+    <html
+      lang={locale}
+      data-scroll-behavior="smooth"
+      className={`${inter.variable} ${notoBengali.variable} h-full antialiased`}
+    >
+      <body className="min-h-full bg-app text-slate-900">
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          {children}
+        </NextIntlClientProvider>
+      </body>
     </html>
   );
 }
