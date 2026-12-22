@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import { authenticate, changePassword } from "./service";
 import { setSessionCookie, clearSessionCookie } from "@/lib/session";
 import { getCurrentUser } from "@/lib/current-user";
-import { actionError, ok } from "@/lib/errors";
+import { actionError } from "@/lib/errors";
 
 export async function loginAction(_prev: unknown, formData: FormData) {
   try {
     const input = {
-      phone: String(formData.get("phone") ?? ""),
+      identifier: String(formData.get("identifier") ?? ""),
       password: String(formData.get("password") ?? ""),
     };
     const { token, payload } = await authenticate(input);

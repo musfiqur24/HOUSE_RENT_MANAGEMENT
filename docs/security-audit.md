@@ -79,7 +79,7 @@ CRON_SECRET=<random>
 PAYMENT_WEBHOOK_SECRET=<random>
 SMS_WEBHOOK_SECRET=<random>
 APP_URL=https://your-domain
-SEED_ADMIN_PASSWORD=<strong, non-default>
+ADMIN_PASSWORD=<strong, non-default>
 ```
 
 Then `npm run db:sync-indexes`. Use HTTPS. Rotate any secret that has ever been committed or shared.

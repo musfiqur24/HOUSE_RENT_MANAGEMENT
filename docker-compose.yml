@@ -44,9 +44,9 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       SMS_PROVIDER: ${SMS_PROVIDER:-mock}
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
-      SEED_ADMIN_PHONE: ${SEED_ADMIN_PHONE:-01700000000}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
-      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Super Admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-superadmin@rentmanager.app}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@12345}
+      ADMIN_NAME: ${ADMIN_NAME:-Super Admin}
     ports:
       - "3000:3000"
     profiles:

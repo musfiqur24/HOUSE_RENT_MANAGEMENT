@@ -9,7 +9,7 @@ Required:
 - `APP_URL` - base URL (e.g. http://localhost:3000)
 
 Optional:
-- `SEED_ADMIN_PHONE`, `SEED_ADMIN_PASSWORD` for seed script
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` for seed script
 - SMS/payment provider keys (see `.env.example`)
 
 ## Run locally
@@ -22,7 +22,7 @@ npm run dev
 ```bash
 npm run seed
 ```
-Creates/updates **only the super admin** (`01700000000` / `Admin@12345` by default). No dummy buildings, tenants or payments are seeded. Sign in as the super admin and create admin workspaces from the Admins page.
+Creates/updates **only the super admin** (`superadmin@rentmanager.app` / `Admin@12345` by default). No dummy buildings, tenants or payments are seeded. The super admin signs in with email; admins and tenants sign in with phone. Sign in and create admin workspaces from the Admins page.
 
 After a schema change, sync MongoDB indexes with:
 ```bash
@@ -35,8 +35,7 @@ npm run db:sync-indexes
 - `npm run start` - start production server
 - `npm run lint` - ESLint
 - `npm run typecheck` - TypeScript check
-- `npm run test` - Vitest unit + integration tests
-- `npm run seed` - seed demo data
+- `npm run seed` - seed the super admin (no demo data)
 
 ## Architecture
 - **Next.js App Router + TypeScript (strict)** with Server Components and Server Actions.

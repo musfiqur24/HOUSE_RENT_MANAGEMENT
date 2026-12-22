@@ -12,17 +12,30 @@ import { loginSchema, changePasswordSchema } from "./schema";
  */
 const DUMMY_PASSWORD_HASH = "$2b$12$qU3HLVIAtV9erhNpUzrbCuw6roDl5.0kmvPuiuLwwQIZHCozbh0Sa";
 
+/**
+ * Super admin signs in with email; admins and tenants with phone.
+ * An email can never authenticate a non-super-admin account.
+ */
+async function findLoginUser(identifier: string) {
+  const byPhone = await UserModel.findOne({ phone: identifier });
+  if (byPhone) return byPhone;
+  if (!identifier.includes("@")) return null;
+  const byEmail = await UserModel.findOne({ email: identifier.toLowerCase() });
+  return byEmail?.role === "SUPER_ADMIN" ? byEmail : null;
+}
+
 export async function authenticate(input: unknown) {
   const data = loginSchema.parse(input);
-  const limitKey = `login:${data.phone.trim()}`;
+  const identifier = data.identifier.trim();
+  const limitKey = `login:${identifier.toLowerCase()}`;
   if (!rateLimit(limitKey, 5, 15 * 60 * 1000, 30 * 60 * 1000).allowed) {
     throw new AppError("Too many login attempts. Try again later.", 429, "RATE_LIMITED");
   }
   await connectDB();
-  const user = await UserModel.findOne({ phone: data.phone.trim() });
+  const user = await findLoginUser(identifier);
   const passwordOk = await verifyPassword(data.password, user?.passwordHash || DUMMY_PASSWORD_HASH);
   if (!user || !user.isActive || !passwordOk) {
-    throw new AppError("Invalid phone or password", 401, "INVALID_CREDENTIALS");
+    throw new AppError("Invalid email/phone or password", 401, "INVALID_CREDENTIALS");
   }
 
   user.lastLoginAt = new Date();
@@ -33,7 +46,7 @@ export async function authenticate(input: unknown) {
     sub: String(user._id),
     role: user.role,
     name: user.name,
-    phone: user.phone,
+    phone: user.phone || "",
     tokenVersion: user.tokenVersion ?? 0,
     tenantProfileId: user.tenantProfileId ? String(user.tenantProfileId) : undefined,
     tenancyId: user.activeTenancyId ? String(user.activeTenancyId) : undefined,
@@ -60,7 +73,7 @@ export async function changePassword(userId: string, tokenVersion: number, input
     sub: String(user._id),
     role: user.role,
     name: user.name,
-    phone: user.phone,
+    phone: user.phone || "",
     tokenVersion: user.tokenVersion,
     tenantProfileId: user.tenantProfileId ? String(user.tenantProfileId) : undefined,
     tenancyId: user.activeTenancyId ? String(user.activeTenancyId) : undefined,

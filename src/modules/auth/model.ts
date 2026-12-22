@@ -4,7 +4,8 @@ const userSchema = new Schema(
   {
     role: { type: String, enum: ["ADMIN", "SUPER_ADMIN", "TENANT"], required: true, index: true },
     name: { type: String, required: true, trim: true },
-    phone: { type: String, required: true, unique: true, trim: true, index: true },
+    // Admins and tenants sign in with phone; the super admin signs in with email.
+    phone: { type: String, trim: true, unique: true, sparse: true },
     email: { type: String, trim: true, lowercase: true },
     passwordHash: { type: String, required: true },
     mustChangePassword: { type: Boolean, default: false },
@@ -17,6 +18,12 @@ const userSchema = new Schema(
     activeTenancyId: { type: Schema.Types.ObjectId, ref: "Tenancy" },
   },
   { timestamps: true }
+);
+
+// Email sign-in is reserved for the platform owner, so only that role needs a unique email.
+userSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { role: "SUPER_ADMIN", email: { $type: "string" } }, name: "unique_super_admin_email" }
 );
 
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: unknown };

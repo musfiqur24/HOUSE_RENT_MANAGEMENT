@@ -8,7 +8,7 @@ source of truth for who can see what and how ownership is represented.
 
 | Role | Scope | Can do |
 | --- | --- | --- |
-| `SUPER_ADMIN` | Whole platform | Create/enable/disable admins, reset admin passwords, read and act on every workspace, see platform-wide and per-admin reports, configure settings and SMS. |
+| `SUPER_ADMIN` | Whole platform | Signs in with email. Create/enable/disable admins, reset admin passwords, read and act on every workspace, see platform-wide and per-admin reports, configure settings and SMS. |
 | `ADMIN` | One workspace (`ownerId = user._id`) | Manage own buildings/floors/apartments, assign/end tenancies, generate invoices, record/reverse payments, post announcements, view own reports and audit log. |
 | `TENANT` | One active tenancy | See only their own apartment, invoices, payments, announcements, notifications and profile. |
 
@@ -87,6 +87,6 @@ Run `npm run db:sync-indexes` after deploying schema changes to create the new
 
 ## Seed policy
 
-`npm run seed` creates/updates **only** the super admin (`SEED_ADMIN_*`). No
+`npm run seed` creates/updates **only** the super admin (`ADMIN_*` env vars). No
 buildings, tenants, invoices or payments are seeded. All demo data was removed
 from the script.

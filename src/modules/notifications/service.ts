@@ -44,9 +44,9 @@ export async function notifyUsers(input: {
     const provider = getSmsProvider();
     for (const u of users) {
       const body = `${input.title}: ${input.body}`;
-      const to = normalizePhone(u.phone);
+      const to = normalizePhone(u.phone || "");
       if (!to) {
-        await SmsLogModel.create({ ownerId: input.ownerId, to: u.phone, body, status: "FAILED", lastError: "Invalid phone number", sentBy: input.sentBy, relatedType: input.type });
+        await SmsLogModel.create({ ownerId: input.ownerId, to: u.phone || "unknown", body, status: "FAILED", lastError: "Invalid phone number", sentBy: input.sentBy, relatedType: input.type });
         continue;
       }
       const result = await provider.send({ to, text: body });

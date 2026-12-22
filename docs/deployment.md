@@ -24,9 +24,9 @@ Copy `.env.example` to `.env.local` for local dev. Set the same values in your d
 | `SMS_WEBHOOK_SECRET` | recommended | HMAC signing key for `POST /api/webhooks/sms` (also accepts a shared token). |
 | `SMS_MAX_ATTEMPTS` | no | Payment SMS retry budget (default `4`). |
 | `PAYMENT_PROVIDER` | no | `mock` by default. Selects payment gateway adapter. |
-| `SEED_ADMIN_PHONE` | no | Seed admin phone (local/demo only). |
-| `SEED_ADMIN_PASSWORD` | no | Seed admin password (local/demo only). |
-| `SEED_ADMIN_NAME` | no | Seed admin display name. |
+| `ADMIN_EMAIL` | no | Super admin email used for sign-in (local seed only). |
+| `ADMIN_PASSWORD` | no | Super admin password (local seed only). |
+| `ADMIN_NAME` | no | Super admin display name. |
 | `SSLCOMMERZ_*` | provider-specific | Only needed when wiring a real SSLCommerz adapter. |
 
 **Security:** never commit real secrets. Rotate `AUTH_SECRET`/webhook secrets if exposed (rotating `AUTH_SECRET` invalidates existing sessions).
@@ -50,7 +50,7 @@ Copy `.env.example` to `.env.local` for local dev. Set the same values in your d
    ```bash
    npm run seed
    ```
-   Creates/updates only the super admin: `01700000000` / `Admin@12345` (override via `SEED_ADMIN_*`; change the password in production).
+   Creates/updates only the super admin: `superadmin@rentmanager.app` / `Admin@12345` (override via `ADMIN_*`; change the password in production). The super admin signs in with email; admins and tenants use phone.
 
 ## Local development (Docker)
 
@@ -175,14 +175,14 @@ Example (local/manual test concept):
 - [ ] Set `SMS_WEBHOOK_SECRET` and register SMS webhooks; keep gateway credentials server-side.
 - [ ] Use HTTPS in production; keep session cookies `secure` (automatic when `NODE_ENV=production`).
 - [ ] Use a MongoDB replica set; restrict DB user privileges and network access.
-- [ ] Set a strong `SEED_ADMIN_PASSWORD`; never run the default password in production.
+- [ ] Set a strong `ADMIN_PASSWORD`; never run the default password in production.
 - [ ] Run `npm run db:sync-indexes` after deploying schema changes.
 - [ ] Keep `SMS_PROVIDER`/`PAYMENT_PROVIDER` on real, reviewed adapters before accepting real traffic.
 - [ ] Review RBAC on any new server action/route (enforce in proxy + service/action).
 - [ ] Do not expose stack traces or secrets in logs/responses.
 - [ ] Back up MongoDB and test restore.
 - [ ] Add rate limiting / WAF rules for login and webhook endpoints (edge/proxy).
-- [ ] Run `npm run lint` and `npm run typecheck` in CI before deploy (add `npm run test` when tests exist).
+- [ ] Run `npm run lint` and `npm run typecheck` in CI before deploy.
 
 ## Operational checks
 

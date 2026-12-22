@@ -51,7 +51,7 @@ This document records implementation choices made for the Home Rental Management
 
 ## 10. Seed and demo data
 - **Seed command:** `npm run seed` (tsx) creates/updates only the super admin account.
-- **Default super admin:** phone `01700000000`, password `Admin@12345` (overridable via `SEED_ADMIN_*` env vars). Change these in any non-local environment.
+- **Default super admin:** email `superadmin@rentmanager.app`, password `Admin@12345` (overridable via `ADMIN_*` env vars). The super admin signs in with email; admins and tenants sign in with phone. Change these in any non-local environment.
 - **No demo data:** buildings, tenants, invoices and payments are intentionally not seeded. Admins are created in-app by the super admin.
 
 ## 11. Environment and secrets
@@ -62,4 +62,4 @@ This document records implementation choices made for the Home Rental Management
 - Real SMS and real payment gateway adapters are stubs/selectable but not fully production-wired.
 - Webhook payload schema should be tightened per real provider contract.
 - Rate limiting/abuse protection for auth and webhook endpoints should be added at the edge for production.
-- Automated tests are not present (`npm run test` is not defined yet); add unit/integration tests before relying on CI.
+- Automated tests are not tracked in this repository; rely on `npm run typecheck`, `npm run build` and manual QA before releasing.
