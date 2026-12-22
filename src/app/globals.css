@@ -58,6 +58,30 @@ summary {
   animation: page-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes modal-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.modal-overlay {
+  animation: modal-overlay-in 180ms ease-out both;
+}
+
+.modal-panel {
+  animation: modal-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Skeleton reveal (View Transitions), activated on Suspense resolves. */
 ::view-transition-old(.slide-down) {
   animation: 120ms ease-out both vfade reverse;

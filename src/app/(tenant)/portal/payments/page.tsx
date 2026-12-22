@@ -3,10 +3,12 @@ import { getCurrentUser } from "@/lib/current-user";
 import { connectDB } from "@/lib/db";
 import { PaymentModel } from "@/modules/billing/model";
 import { PageTitle, Card, CardContent, Badge } from "@/components/ui/primitives";
+import { Modal } from "@/components/ui/modal";
 import { formatMoney } from "@/lib/money";
 import { SubmitClaimForm } from "@/modules/payments/components/submit-claim-form";
 import { getPaymentSmsStatuses } from "@/modules/sms/service";
 import { SmsStatusBadge } from "@/modules/sms/components/sms-status-badge";
+import { Plus } from "lucide-react";
 
 
 export default async function TenantPaymentsPage() {
@@ -18,10 +20,15 @@ export default async function TenantPaymentsPage() {
   const smsStatuses = await getPaymentSmsStatuses(payments.map((p: any) => String(p._id)));
   return (
     <>
-      <PageTitle title="Payments" subtitle="Submit an offline payment claim or view your history" />
-      <Card className="mb-6">
-        <CardContent className="p-4"><SubmitClaimForm /></CardContent>
-      </Card>
+      <PageTitle
+        title="Payments"
+        subtitle="Submit an offline payment claim or view your history"
+        action={
+          <Modal title="Submit a payment claim" description="Your admin will confirm the payment." trigger={<><Plus className="mr-2 h-4 w-4" /> Submit claim</>}>
+            <SubmitClaimForm />
+          </Modal>
+        }
+      />
       <h2 className="mb-3 font-semibold">Payment history</h2>
       <div className="space-y-3">
         {payments.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">No payments recorded yet.</CardContent></Card> : payments.map((p: any) => (

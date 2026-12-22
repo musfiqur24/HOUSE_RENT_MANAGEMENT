@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { PageTitle, Card, CardContent, CardHeader, Badge } from "@/components/ui/primitives";
+import { Modal } from "@/components/ui/modal";
 import { getInvoice } from "@/modules/billing/repository";
 import { issueInvoiceAction } from "@/modules/billing/actions";
 import { VariableAmountForm, AdjustmentForm } from "@/modules/billing/components/invoice-forms";
@@ -19,7 +20,33 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
       <PageTitle
         title={`Invoice ${invoice.invoiceNo || String(invoice._id).slice(-6)}`}
         subtitle={`Period ${invoice.period}`}
-        action={<a href={`/api/invoices/${id}/pdf`} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium">Download PDF</a>}
+        action={
+          <div className="flex flex-wrap gap-2">
+            {invoice.status === "DRAFT" && (
+              <Modal
+                title="Edit draft invoice"
+                description="Set variable utility amounts or apply an adjustment."
+                size="lg"
+                trigger="Edit draft"
+              >
+                <div className="space-y-6">
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-semibold text-slate-900">Variable utilities</h3>
+                    {invoice.lineItems.filter((l: any) => l.type === "VARIABLE").length === 0 && <p className="text-sm text-slate-500">No variable charges on this invoice.</p>}
+                    {invoice.lineItems.filter((l: any) => l.type === "VARIABLE").map((l: any) => (
+                      <VariableAmountForm key={l.name} invoiceId={id} name={l.name} />
+                    ))}
+                  </div>
+                  <div className="border-t border-slate-100 pt-6">
+                    <h3 className="mb-3 text-sm font-semibold text-slate-900">Adjustment</h3>
+                    <AdjustmentForm invoiceId={id} />
+                  </div>
+                </div>
+              </Modal>
+            )}
+            <a href={`/api/invoices/${id}/pdf`} className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium transition hover:bg-slate-50">Download PDF</a>
+          </div>
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card>
@@ -48,28 +75,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
               {invoice.status === "DRAFT" && (
                 <form action={issueInvoiceAction}>
                   <input type="hidden" name="invoiceId" value={id} />
-                  <button className="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700">Issue invoice</button>
+                  <button className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-700">Issue invoice</button>
                 </form>
               )}
+              <p className="text-xs text-slate-500">Issued invoices are locked. Use the Edit draft action for utility amounts before issuing.</p>
             </CardContent>
           </Card>
-          {invoice.status === "DRAFT" && (
-            <>
-              <Card>
-                <CardHeader><h2 className="font-semibold">Variable utilities</h2></CardHeader>
-                <CardContent className="space-y-3">
-                  {invoice.lineItems.filter((l: any) => l.type === "VARIABLE").length === 0 && <p className="text-sm text-slate-500">No variable charges on this invoice.</p>}
-                  {invoice.lineItems.filter((l: any) => l.type === "VARIABLE").map((l: any) => (
-                    <VariableAmountForm key={l.name} invoiceId={id} name={l.name} />
-                  ))}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader><h2 className="font-semibold">Adjustment</h2></CardHeader>
-                <CardContent><AdjustmentForm invoiceId={id} /></CardContent>
-              </Card>
-            </>
-          )}
         </div>
       </div>
     </>

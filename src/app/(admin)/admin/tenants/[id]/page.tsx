@@ -1,6 +1,7 @@
 ﻿export const dynamic = "force-dynamic";
 import { notFound, redirect } from "next/navigation";
 import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
+import { Modal } from "@/components/ui/modal";
 import { getTenancy, listApartmentHistory, getTenantProfile } from "@/modules/tenancies/repository";
 import { getBuilding } from "@/modules/properties/repository";
 import { ApartmentModel } from "@/modules/properties/model";
@@ -25,7 +26,32 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
 
   return (
     <>
-      <PageTitle title={profile?.fullName || "Tenant"} subtitle={`${building?.name || ""} · ${apartment?.unitCode || ""}`} />
+      <PageTitle
+        title={profile?.fullName || "Tenant"}
+        subtitle={`${building?.name || ""} · ${apartment?.unitCode || ""}`}
+        action={
+          (tenancy as any).status === "ACTIVE" ? (
+            <div className="flex flex-wrap gap-2">
+              <Modal
+                title="Update rent"
+                description="Schedule a new rent amount from an effective date."
+                triggerVariant="secondary"
+                trigger="Update rent"
+              >
+                <UpdateLeaseForm tenancyId={id} currentRentMinor={(tenancy as any).monthlyRent} />
+              </Modal>
+              <Modal
+                title="End tenancy"
+                description="This frees the apartment and revokes the tenant's portal access."
+                triggerVariant="danger"
+                trigger="End tenancy"
+              >
+                <EndTenancyForm tenancyId={id} />
+              </Modal>
+            </div>
+          ) : undefined
+        }
+      />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <Card>
@@ -69,18 +95,6 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
           </Card>
         </div>
         <div className="space-y-5">
-          {(tenancy as any).status === "ACTIVE" && (
-            <>
-              <Card>
-                <CardHeader><h2 className="font-semibold">Update rent</h2></CardHeader>
-                <CardContent><UpdateLeaseForm tenancyId={id} currentRentMinor={(tenancy as any).monthlyRent} /></CardContent>
-              </Card>
-              <Card>
-                <CardHeader><h2 className="font-semibold text-red-700">End tenancy</h2></CardHeader>
-                <CardContent><EndTenancyForm tenancyId={id} /></CardContent>
-              </Card>
-            </>
-          )}
           <Card>
             <CardHeader><h2 className="font-semibold">Tenant profile</h2></CardHeader>
             <CardContent>

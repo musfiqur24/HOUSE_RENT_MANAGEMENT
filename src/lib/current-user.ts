@@ -15,6 +15,8 @@ export async function getCurrentUser() {
   return {
     ...session,
     name: user.name,
+    email: user.email ?? "",
+    phone: user.phone ?? "",
     role: user.role,
     tokenVersion: user.tokenVersion ?? 0,
     tenantProfileId: user.tenantProfileId ? String(user.tenantProfileId) : undefined,

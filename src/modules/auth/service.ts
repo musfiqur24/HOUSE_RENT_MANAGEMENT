@@ -4,7 +4,8 @@ import { rateLimit, resetRateLimit } from "@/lib/rate-limit";
 import { verifyPassword, hashPassword } from "@/lib/password";
 import { createSessionToken, type SessionPayload } from "@/lib/session";
 import { UserModel } from "./model";
-import { loginSchema, changePasswordSchema } from "./schema";
+import { loginSchema, changePasswordSchema, updateProfileSchema } from "./schema";
+import { writeAudit } from "@/modules/audit/service";
 
 /**
  * A valid bcrypt hash used only to equalize timing when the phone number does
@@ -81,4 +82,47 @@ export async function changePassword(userId: string, tokenVersion: number, input
   };
   const token = await createSessionToken(payload);
   return { token, payload };
+}
+
+/** Updates the signed-in user's own profile (name/email, plus phone for admins). */
+export async function updateProfile(userId: string, input: unknown) {
+  const data = updateProfileSchema.parse(input);
+  await connectDB();
+  const user = await UserModel.findById(userId);
+  if (!user || !user.isActive) unauthorized();
+
+  const phone = data.phone?.trim() || undefined;
+  const email = data.email?.trim().toLowerCase() || undefined;
+
+  if (phone) {
+    const duplicate = await UserModel.findOne({ phone, _id: { $ne: user._id } }).lean();
+    if (duplicate) throw new AppError("That phone number is already in use", 409, "DUPLICATE_PHONE");
+  }
+  if (user.role !== "SUPER_ADMIN" && !phone && !user.phone) {
+    throw new AppError("Phone number is required", 400, "PHONE_REQUIRED");
+  }
+  if (email && user.role === "SUPER_ADMIN") {
+    const duplicate = await UserModel.findOne({ email, role: "SUPER_ADMIN", _id: { $ne: user._id } }).lean();
+    if (duplicate) throw new AppError("That email is already in use", 409, "DUPLICATE_EMAIL");
+  }
+
+  user.name = data.name;
+  user.email = email;
+  if (user.role === "SUPER_ADMIN") {
+    // Platform owner is identified by email; phone is optional.
+    if (phone) user.phone = phone;
+  } else {
+    user.phone = phone || user.phone;
+  }
+  await user.save();
+
+  await writeAudit({
+    ownerId: user.role === "SUPER_ADMIN" ? undefined : String(user._id),
+    actorId: userId,
+    action: "profile.update",
+    entityType: "User",
+    entityId: String(user._id),
+    after: { name: user.name, email: user.email },
+  });
+  return { id: String(user._id) };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { Button, Card, CardContent, CardHeader, Input, Label, Textarea } from "@/components/ui/primitives";
+import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { registerSmsWebhooksAction, sendTestSmsAction, updateSmsSettingsAction } from "@/modules/sms/actions";
 import { countSmsParts, renderTemplate } from "@/modules/sms/template";
 
@@ -37,15 +37,12 @@ export function SmsSettingsCard({
   const previewCount = useMemo(() => countSmsParts(preview), [preview]);
 
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-semibold">Payment SMS</h2>
-        <p className="mt-1 text-sm text-slate-500">One-way &quot;payment received&quot; message sent from your Android gateway SIM.</p>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {warning && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">⚠ {warning}</p>
-        )}
+    <div className="space-y-6">
+      <p className="text-sm text-slate-500">One-way &quot;payment received&quot; message sent from your Android gateway SIM.</p>
+
+      {warning && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">⚠ {warning}</p>
+      )}
 
         <form action={saveAction} className="space-y-4">
           <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
@@ -112,7 +109,6 @@ export function SmsSettingsCard({
           {hookState && !hookState.ok && <p className="mt-2 text-sm text-red-600">{hookState.error}</p>}
           {hookState?.ok && <p className="mt-2 text-sm text-green-700">{hookState.message}</p>}
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
 }
