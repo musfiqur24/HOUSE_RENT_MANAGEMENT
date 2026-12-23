@@ -4,14 +4,12 @@ export function localeTag(locale: string) {
 }
 
 export function formatMoneyLocalized(minor: number, locale: string, currency = "BDT") {
+  const amount = (minor || 0) / 100;
   try {
-    return new Intl.NumberFormat(localeTag(locale), {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format((minor || 0) / 100);
+    // UI amounts use the Taka symbol instead of the "BDT" code.
+    return `৳${new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}`;
   } catch {
-    return `${currency} ${((minor || 0) / 100).toFixed(2)}`;
+    return `৳${amount.toFixed(2)}`;
   }
 }
 

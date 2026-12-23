@@ -1,11 +1,11 @@
-﻿"use server";
+"use server";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { actionError, ok } from "@/lib/errors";
 import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin } from "@/lib/rbac";
-import { generateInvoice, issueInvoice, setVariableAmount, applyAdjustment } from "./service";
+import { generateInvoice, issueInvoice, setVariableAmount, applyAdjustment, voidInvoice } from "./service";
 
 export async function generateInvoiceAction(_prev: unknown, formData: FormData) {
   try {
@@ -61,6 +61,18 @@ export async function applyAdjustmentAction(_prev: unknown, formData: FormData) 
     revalidatePath("/admin/billing");
     revalidatePath(`/admin/billing/${invoiceId}`);
     return ok(undefined, "Adjustment applied");
+  } catch (err) {
+    return actionError(err);
+  }
+}
+
+export async function voidInvoiceAction(_prev: unknown, formData: FormData) {
+  try {
+    const session = await getCurrentUser();
+    requireAdmin(session);
+    await voidInvoice(session.sub, String(formData.get("invoiceId")), session);
+    revalidatePath("/admin/billing");
+    return ok(undefined, "Invoice voided");
   } catch (err) {
     return actionError(err);
   }

@@ -17,11 +17,26 @@ import {
 import { formatMoneyLocalized } from "@/lib/format";
 import type { DashboardData } from "./service";
 
-const TOOLTIP_STYLE = { borderRadius: 12, border: "1px solid #e2e8f0", boxShadow: "0 12px 30px -12px rgba(15,23,42,0.35)", fontSize: 12 };
-const COLORS = ["#16795c", "#f59e0b", "#3b82f6", "#ef4444", "#8b5cf6", "#14b8a6"];
+const TOOLTIP_STYLE = {
+  borderRadius: 12,
+  border: "1px solid #e8dac5",
+  background: "#fffdf9",
+  boxShadow: "0 12px 30px -12px rgba(47,38,31,0.35)",
+  fontSize: 12,
+};
+const GRID = "#efe4d2";
+const COLORS = ["#176b52", "#d9822b", "#3b82f6", "#b3362d", "#8b5cf6", "#14b8a6"];
+
+/** Compact axis ticks so long BDT amounts never clip the Y axis. */
+function compact(value: number) {
+  const major = value / 100;
+  if (Math.abs(major) >= 1_000_000) return `${(major / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(major) >= 1_000) return `${Math.round(major / 1_000)}k`;
+  return String(major);
+}
 
 function empty(height = 240) {
-  return <div style={{ height }} className="flex items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">No data</div>;
+  return <div style={{ height }} className="flex items-center justify-center rounded-xl border border-dashed border-line text-xs text-slate-400">No data</div>;
 }
 
 export function BuildingCollectionChart({ data }: { data: DashboardData["byBuilding"] }) {
@@ -30,12 +45,20 @@ export function BuildingCollectionChart({ data }: { data: DashboardData["byBuild
   return (
     <div className="h-[260px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8eeeb" />
-          <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: "#64748b", fontSize: 11 }} interval={0} />
-          <YAxis tickLine={false} axisLine={false} tick={{ fill: "#94a3b8", fontSize: 10 }} tickFormatter={(value: number) => (value / 100).toLocaleString()} width={64} />
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={GRID} />
+          <XAxis
+            dataKey="name"
+            tickLine={false}
+            axisLine={false}
+            tick={{ fill: "#6b5d50", fontSize: 11 }}
+            interval={0}
+            tickFormatter={(value: string) => (value.length > 12 ? `${value.slice(0, 11)}…` : value)}
+          />
+          <YAxis tickLine={false} axisLine={false} tick={{ fill: "#8a7765", fontSize: 10 }} tickFormatter={(value: number) => compact(value)} width={52} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => formatMoneyLocalized(Number(value), locale)} />
-          <Bar dataKey="collected" name="Collected" fill="#16795c" radius={[4, 4, 0, 0]} maxBarSize={38} />
+          <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
+          <Bar dataKey="collected" name="Collected" fill="#176b52" radius={[6, 6, 0, 0]} maxBarSize={38} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -73,13 +96,13 @@ export function AgingChart({ data }: { data: DashboardData["aging"] }) {
   return (
     <div className="h-[260px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8eeeb" />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
-          <YAxis tickLine={false} axisLine={false} tick={{ fill: "#94a3b8", fontSize: 10 }} tickFormatter={(value: number) => (value / 100).toLocaleString()} width={64} />
+        <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={GRID} />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "#6b5d50", fontSize: 11 }} />
+          <YAxis tickLine={false} axisLine={false} tick={{ fill: "#8a7765", fontSize: 10 }} tickFormatter={(value: number) => compact(value)} width={52} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => formatMoneyLocalized(Number(value), locale)} />
-          <Bar dataKey="amount" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={48}>
-            {rows.map((row, index) => <Cell key={row.bucket} fill={index === 2 ? "#ef4444" : index === 1 ? "#f59e0b" : "#16795c"} />)}
+          <Bar dataKey="amount" name="Outstanding" radius={[6, 6, 0, 0]} maxBarSize={48}>
+            {rows.map((row, index) => <Cell key={row.bucket} fill={index === 2 ? "#b3362d" : index === 1 ? "#d9822b" : "#176b52"} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>

@@ -4,11 +4,7 @@ import { generateMonthlyInvoices, runBillingMaintenance } from "@/modules/billin
 import { publishScheduledAnnouncements } from "@/modules/notifications/service";
 import { getCurrentUser } from "@/lib/current-user";
 
-/**
- * Cron: generate monthly invoices.
- * Auth: Authorization: Bearer <CRON_SECRET> in production. In development an
- * admin session is accepted when no CRON_SECRET is configured.
- */
+
 async function handle(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   const auth = request.headers.get("authorization");

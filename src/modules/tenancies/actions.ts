@@ -1,16 +1,22 @@
-﻿"use server";
+"use server";
 
 import { revalidatePath } from "next/cache";
 import { actionError, ok } from "@/lib/errors";
 import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin } from "@/lib/rbac";
-import { assignTenancy, endTenancy, updateLease } from "./service";
+import { saveUpload } from "@/lib/uploads";
+import { assignTenancy, endTenancy, updateCharges, updateLease } from "./service";
 
 export async function assignTenancyAction(_prev: unknown, formData: FormData) {
   try {
     const session = await getCurrentUser();
     requireAdmin(session);
-    const charges = formData.getAll("charge").join(",") || "";
+    const file = formData.get("document");
+    let document: { url: string; name: string } | undefined;
+    if (file instanceof File && file.size > 0) {
+      const saved = await saveUpload(file, "tenancies", { allowed: ["application/pdf"] });
+      document = { url: saved.url, name: file.name || saved.name };
+    }
     const result = await assignTenancy(session.sub, {
       apartmentId: formData.get("apartmentId"),
       fullName: formData.get("fullName"),
@@ -26,11 +32,10 @@ export async function assignTenancyAction(_prev: unknown, formData: FormData) {
       notes: formData.get("notes") || "",
       startDate: formData.get("startDate"),
       leaseEndDate: formData.get("leaseEndDate") || "",
-      monthlyRent: formData.get("monthlyRent"),
       deposit: formData.get("deposit") || 0,
       billingDay: formData.get("billingDay") || 1,
       dueDay: formData.get("dueDay") || 10,
-      charges: formData.get("charges") || "",
+      document,
     }, session);
     revalidatePath("/admin/tenants");
     revalidatePath("/admin/properties");
@@ -65,12 +70,36 @@ export async function updateLeaseAction(_prev: unknown, formData: FormData) {
     requireAdmin(session);
     const result = await updateLease(session.sub, {
       tenancyId: formData.get("tenancyId"),
-      monthlyRent: formData.get("monthlyRent"),
-      effectiveFrom: formData.get("effectiveFrom"),
+      mode: formData.get("mode") || "FIXED",
+      value: formData.get("value"),
+      effectiveMonth: formData.get("effectiveMonth"),
       note: formData.get("note") || "",
     }, session);
     revalidatePath("/admin/tenants");
-    return ok(result, "Lease terms updated from the effective date.");
+    return ok(result, "Rent updated. Issued bills were left untouched.");
+  } catch (err) {
+    return actionError(err);
+  }
+}
+
+export async function updateChargesAction(_prev: unknown, formData: FormData) {
+  try {
+    const session = await getCurrentUser();
+    requireAdmin(session);
+    const charges = formData.getAll("chargeKey").map(String).map((key) => ({
+      key,
+      name: String(formData.get(`chargeName_${key}`) || key),
+      type: String(formData.get(`chargeKind_${key}`) || "FIXED"),
+      amount: Number(formData.get(`chargeAmount_${key}`) || 0),
+    }));
+    const result = await updateCharges(session.sub, {
+      tenancyId: formData.get("tenancyId"),
+      effectiveMonth: formData.get("effectiveMonth"),
+      note: formData.get("note") || "",
+      charges,
+    }, session);
+    revalidatePath("/admin/tenants");
+    return ok(result, "Charges scheduled for the selected month.");
   } catch (err) {
     return actionError(err);
   }

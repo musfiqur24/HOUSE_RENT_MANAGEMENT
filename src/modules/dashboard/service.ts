@@ -13,6 +13,7 @@ export type DashboardData = {
     expected: number;
     collected: number;
     outstanding: number;
+    arrears: number;
     collectionRate: number;
     occupancy: number;
     vacant: number;
@@ -85,6 +86,7 @@ export async function getDashboardData(query: DashboardQuery, viewer: Viewer, lo
     expectedByMonth,
     collectedByMonth,
     outstandingAgg,
+    arrearsAgg,
     units,
     occupied,
     tenantsWithArrearsAgg,
@@ -106,6 +108,11 @@ export async function getDashboardData(query: DashboardQuery, viewer: Viewer, lo
       { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$paidAt", timezone: "Asia/Dhaka" } }, total: { $sum: "$amount" } } },
     ]),
     InvoiceModel.aggregate([{ $match: { ...invoiceBase, balance: { $gt: 0 } } }, { $group: { _id: null, total: { $sum: "$balance" } } }]),
+    // Opening arrears: unpaid balances from months before the current one.
+    InvoiceModel.aggregate([
+      { $match: { ...invoiceBase, balance: { $gt: 0 }, period: { $lt: currentKey } } },
+      { $group: { _id: null, total: { $sum: "$balance" } } },
+    ]),
     ApartmentModel.countDocuments({ isArchived: { $ne: true }, ...ownerMatch, ...(buildingId ? { buildingId } : {}) }),
     ApartmentModel.countDocuments({ status: "OCCUPIED", isArchived: { $ne: true }, ...ownerMatch, ...(buildingId ? { buildingId } : {}) }),
     InvoiceModel.aggregate([
@@ -281,13 +288,16 @@ export async function getDashboardData(query: DashboardQuery, viewer: Viewer, lo
   });
   const expected = expectedBy.get(currentKey) ?? 0;
   const collected = collectedBy.get(currentKey) ?? 0;
+  const arrears = arrearsAgg[0]?.total ?? 0;
   const agingRow: any = aging[0] || {};
   const data: DashboardData = {
     kpis: {
       expected,
       collected,
       outstanding: outstandingAgg[0]?.total ?? 0,
-      collectionRate: expected ? Math.min(100, Math.round((collected / expected) * 100)) : 0,
+      arrears,
+      // Collected / (this month's expected + unpaid arrears from earlier months).
+      collectionRate: expected + arrears > 0 ? Math.round((collected / (expected + arrears)) * 100) : 0,
       occupancy: units ? Math.round((occupied / units) * 100) : 0,
       vacant: Math.max(0, units - occupied),
       tenantsWithArrears: tenantsWithArrearsAgg[0]?.count ?? 0,

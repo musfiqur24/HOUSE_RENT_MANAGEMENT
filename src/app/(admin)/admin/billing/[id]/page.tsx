@@ -1,11 +1,13 @@
 import { notFound, redirect } from "next/navigation";
-import { PageTitle, Card, CardContent, CardHeader, Badge } from "@/components/ui/primitives";
+import { PageTitle, Badge } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { Modal } from "@/components/ui/modal";
 import { getInvoice } from "@/modules/billing/repository";
 import { issueInvoiceAction } from "@/modules/billing/actions";
 import { VariableAmountForm, AdjustmentForm } from "@/modules/billing/components/invoice-forms";
 import { getCurrentUser } from "@/lib/current-user";
 import { formatMoney } from "@/lib/money";
+import { BadgeCheck, Receipt } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -48,40 +50,36 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           </div>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <Card>
-          <CardHeader><h2 className="font-semibold">Line items</h2></CardHeader>
-          <CardContent className="space-y-3">
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+        <AppCard title="Line items" icon={Receipt}>
+          <div className="space-y-3">
             {invoice.lineItems.map((line: any, i: number) => (
-              <div key={i} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <div key={i} className="flex items-center justify-between rounded-lg border border-card-border bg-white px-3 py-2 text-sm">
                 <span>{line.name}{line.type === "VARIABLE" && <Badge>variable</Badge>}</span>
                 <span className="font-medium">{formatMoney(line.amount)}</span>
               </div>
             ))}
-            <div className="border-t border-slate-100 pt-3 text-sm">
+            <div className="border-t border-card-border pt-3 text-sm">
               <Row label="Subtotal" value={formatMoney(invoice.subtotal)} />
               <Row label="Adjustments" value={formatMoney(invoice.adjustments || 0)} />
               <Row label="Total" value={formatMoney(invoice.total)} strong />
               <Row label="Paid" value={formatMoney(invoice.paidAmount)} />
               <Row label="Balance" value={formatMoney(invoice.balance)} strong />
             </div>
-          </CardContent>
-        </Card>
-        <div className="space-y-5">
-          <Card>
-            <CardHeader><h2 className="font-semibold">Status</h2></CardHeader>
-            <CardContent className="space-y-3">
-              <Badge tone={invoice.status === "PAID" ? "green" : invoice.status === "OVERDUE" ? "red" : "amber"}>{invoice.status}</Badge>
-              {invoice.status === "DRAFT" && (
-                <form action={issueInvoiceAction}>
-                  <input type="hidden" name="invoiceId" value={id} />
-                  <button className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-700">Issue invoice</button>
-                </form>
-              )}
-              <p className="text-xs text-slate-500">Issued invoices are locked. Use the Edit draft action for utility amounts before issuing.</p>
-            </CardContent>
-          </Card>
-        </div>
+          </div>
+        </AppCard>
+        <AppCard title="Status" icon={BadgeCheck}>
+          <div className="space-y-3">
+            <Badge tone={invoice.status === "PAID" ? "green" : invoice.status === "OVERDUE" ? "red" : "amber"}>{invoice.status}</Badge>
+            {invoice.status === "DRAFT" && (
+              <form action={issueInvoiceAction}>
+                <input type="hidden" name="invoiceId" value={id} />
+                <button className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-700">Issue invoice</button>
+              </form>
+            )}
+            <p className="text-xs text-ink-muted">Issued invoices are locked. Use the Edit draft action for utility amounts before issuing.</p>
+          </div>
+        </AppCard>
       </div>
     </>
   );

@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 import { registerSmsWebhooksAction, sendTestSmsAction, updateSmsSettingsAction } from "@/modules/sms/actions";
 import { countSmsParts, renderTemplate } from "@/modules/sms/template";
 
@@ -77,9 +78,13 @@ export function SmsSettingsCard({
             <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{preview}</p>
             <p className="mt-1 text-xs text-slate-500">{previewCount.encoding} · {previewCount.length} chars · {previewCount.parts} part(s)</p>
           </div>
-          {saveState && !saveState.ok && <p className="text-sm text-red-600">{saveState.error}</p>}
-          {saveState?.ok && <p className="text-sm text-green-700">{saveState.message}</p>}
-          <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save SMS settings"}</Button>
+          <FormActions className="justify-between">
+            <div className="min-w-0">
+              {saveState && !saveState.ok && <p className="text-sm text-red-600">{saveState.error}</p>}
+              {saveState?.ok && <p className="text-sm text-green-700">{saveState.message}</p>}
+            </div>
+            <Button type="submit" loading={saving}>Save SMS settings</Button>
+          </FormActions>
         </form>
 
         <div className="border-t border-slate-100 pt-4">

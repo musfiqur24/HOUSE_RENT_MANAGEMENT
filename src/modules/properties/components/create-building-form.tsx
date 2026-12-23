@@ -1,10 +1,27 @@
 ﻿"use client";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { createBuildingAction } from "@/modules/properties/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
+import { useToast } from "@/components/ui/toast";
 
-export function CreateBuildingForm({ admins }: { admins?: { id: string; name: string; phone: string }[] }) {
+export function CreateBuildingForm({ admins, onSuccess }: { admins?: { id: string; name: string; phone: string }[]; onSuccess?: () => void }) {
   const [state, action, pending] = useActionState(createBuildingAction, null);
+  const toast = useToast();
+  const handledState = useRef<any>(null);
+
+  useEffect(() => {
+    if (state === handledState.current) return;
+    handledState.current = state;
+    if (!state) return;
+    if (state.ok) {
+      toast.success(state.message || "Building created");
+      onSuccess?.();
+    } else {
+      toast.error(state.error || "Could not create the building");
+    }
+  }, [state, toast, onSuccess]);
+
   return (
     <form action={action} className="space-y-3">
       <div>
@@ -30,9 +47,9 @@ export function CreateBuildingForm({ admins }: { admins?: { id: string; name: st
         <Label htmlFor="notes">Notes</Label>
         <Textarea id="notes" name="notes" rows={2} placeholder="Notes (optional)" />
       </div>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" disabled={pending}>{pending ? "Saving..." : "Add building"}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>Add building</Button>
+      </FormActions>
     </form>
   );
 }

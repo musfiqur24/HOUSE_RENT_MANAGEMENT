@@ -3,6 +3,7 @@ import { useActionState, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { recordManualPaymentAction } from "@/modules/payments/actions";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 function newKey() {
   try {
@@ -56,7 +57,9 @@ export function RecordPaymentForm({ tenancies }: { tenancies: { id: string; labe
       </div>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{t("success", { receipt: state.data.receiptNo || "" })}</p>}
-      <Button type="submit" disabled={pending}>{pending ? t("saving") : t("submit")}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>{t("submit")}</Button>
+      </FormActions>
     </form>
   );
 }

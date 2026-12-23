@@ -26,39 +26,49 @@ export type MonthlyPoint = {
 
 const TOOLTIP_STYLE = {
   borderRadius: 12,
-  border: "1px solid #e2e8f0",
-  boxShadow: "0 12px 30px -12px rgba(15,23,42,0.35)",
+  border: "1px solid #e8dac5",
+  background: "#fffdf9",
+  boxShadow: "0 12px 30px -12px rgba(47,38,31,0.35)",
   fontSize: 12,
 };
+
+/** Compact axis ticks so long BDT amounts never clip the Y axis. */
+function compact(value: number) {
+  const major = value / 100;
+  if (Math.abs(major) >= 1_000_000) return `${(major / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(major) >= 1_000) return `${Math.round(major / 1_000)}k`;
+  return String(major);
+}
 
 /** Grouped bars (expected vs collected) with last year's collection as a line. */
 export function CollectionChart({ data }: { data: MonthlyPoint[] }) {
   return (
     <div className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 8, right: 8, left: -14, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8eeeb" />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
+        <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#efe4d2" />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "#6b5d50", fontSize: 11 }} />
           <YAxis
             tickLine={false}
             axisLine={false}
-            tick={{ fill: "#94a3b8", fontSize: 11 }}
-            tickFormatter={(value: number) => (value / 100).toLocaleString()}
+            tick={{ fill: "#8a7765", fontSize: 10 }}
+            tickFormatter={(value: number) => compact(value)}
+            width={52}
           />
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
             formatter={(value, name) => [formatMoney(Number(value)), String(name)]}
           />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="expected" name="Expected" fill="#b9d8ca" radius={[4, 4, 0, 0]} maxBarSize={18} />
-          <Bar dataKey="collected" name="Collected" fill="#16795c" radius={[4, 4, 0, 0]} maxBarSize={18} />
+          <Bar dataKey="expected" name="Expected" fill="#bbd8c9" radius={[4, 4, 0, 0]} maxBarSize={18} />
+          <Bar dataKey="collected" name="Collected" fill="#176b52" radius={[4, 4, 0, 0]} maxBarSize={18} />
           <Line
             dataKey="lastYear"
             name="Last year"
             type="monotone"
-            stroke="#f59e0b"
+            stroke="#d9822b"
             strokeWidth={2}
-            dot={{ r: 3, fill: "#f59e0b", strokeWidth: 0 }}
+            dot={{ r: 3, fill: "#d9822b", strokeWidth: 0 }}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -94,8 +104,8 @@ export function CollectionDonut({ rate, collected, expected }: { rate: number; c
             stroke="none"
             paddingAngle={2}
           >
-            <Cell fill="#16795c" />
-            <Cell fill="#e5eae7" />
+            <Cell fill="#176b52" />
+            <Cell fill="#efe6d6" />
           </Pie>
         </PieChart>
       </ResponsiveContainer>

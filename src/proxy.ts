@@ -14,8 +14,27 @@ async function readSession(req: NextRequest): Promise<SessionPayload | null> {
 /** Routes that are only for the platform owner (defense in depth; pages also check the DB role). */
 const SUPER_ADMIN_ONLY = ["/admin/admins", "/admin/sms", "/admin/settings"];
 
+/** Token-authenticated API: no cookies, so any origin may call it (Expo web, docs, native). */
+const MOBILE_API_PREFIX = "/api/mobile/";
+const MOBILE_CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Accept-Language, X-Request-Id, Idempotency-Key",
+  "Access-Control-Max-Age": "86400",
+};
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Answer CORS preflight for the mobile API instead of letting it 404/405.
+  if (pathname.startsWith(MOBILE_API_PREFIX)) {
+    if (request.method === "OPTIONS") {
+      return new NextResponse(null, { status: 204, headers: MOBILE_CORS_HEADERS });
+    }
+    const response = NextResponse.next();
+    for (const [name, value] of Object.entries(MOBILE_CORS_HEADERS)) response.headers.set(name, value);
+    return response;
+  }
 
   try {
     // Fail closed in production when AUTH_SECRET is missing/weak.
@@ -66,5 +85,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/api/mobile/:path*",
+  ],
 };

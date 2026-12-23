@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, KeyRound, LogOut, UserRound } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Button, Input, Label } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 import { updatePasswordAction, updateProfileAction } from "@/modules/profile/actions";
 import { logoutAction } from "@/modules/auth/actions";
 import { cn } from "@/lib/utils";
@@ -97,9 +98,9 @@ export function ProfileMenu({ user }: { user: ProfileUser }) {
           )}
           {profileState && !profileState.ok && <p className="text-sm text-red-600">{profileState.error}</p>}
           {profileState?.ok && <p className="text-sm text-green-700">{profileState.message}</p>}
-          <Button type="submit" className="w-full" disabled={profilePending}>
-            {profilePending ? "Saving..." : "Save profile"}
-          </Button>
+          <FormActions>
+            <Button type="submit" loading={profilePending}>Save profile</Button>
+          </FormActions>
         </form>
       ) : (
         <form action={passwordAction} className="space-y-3">
@@ -117,9 +118,9 @@ export function ProfileMenu({ user }: { user: ProfileUser }) {
           </div>
           {passwordState && !passwordState.ok && <p className="text-sm text-red-600">{passwordState.error}</p>}
           {passwordState?.ok && <p className="text-sm text-green-700">{passwordState.message}</p>}
-          <Button type="submit" className="w-full" disabled={passwordPending}>
-            {passwordPending ? "Updating..." : "Update password"}
-          </Button>
+          <FormActions>
+            <Button type="submit" loading={passwordPending}>Update password</Button>
+          </FormActions>
         </form>
       )}
 

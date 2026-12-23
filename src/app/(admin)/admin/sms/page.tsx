@@ -1,7 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { PageTitle, Card, CardContent, EmptyState, Input, Select, Button } from "@/components/ui/primitives";
+import { PageTitle, EmptyState, Input, Select, Button } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { cancelSmsAction, resendSmsAction } from "@/modules/sms/actions";
 import { SmsStatusBadge } from "@/modules/sms/components/sms-status-badge";
 import { SMS_STATUSES } from "@/modules/sms/model";
@@ -9,8 +10,11 @@ import { maskPhone, normalizePhone } from "@/modules/sms/phone";
 import { listSmsLogs } from "@/modules/sms/repository";
 import { smsLogFilterSchema } from "@/modules/sms/schema";
 import { getSmsHealthWarning } from "@/modules/sms/service";
+import { TenancyModel, TenantProfileModel } from "@/modules/tenancies/model";
+import { ApartmentModel } from "@/modules/properties/model";
 import { getCurrentUser } from "@/lib/current-user";
 import { redirect } from "next/navigation";
+import { Filter, MessageSquare } from "lucide-react";
 
 const RELATED_TYPES = ["PAYMENT", "TEST", "NOTIFICATION", "ANNOUNCEMENT", "SMS"];
 
@@ -24,6 +28,7 @@ type SmsLogRow = {
   lastError?: string;
   relatedType?: string;
   relatedId?: string;
+  tenancyId?: unknown;
   sentAt?: Date | string;
   deliveredAt?: Date | string;
   nextAttemptAt?: Date | string;
@@ -79,6 +84,22 @@ export default async function SmsLogPage({
   const logs = logsRaw as unknown as SmsLogRow[];
   const hasFilters = Boolean(filters.status || filters.relatedType || filters.phone || filters.from || filters.to);
 
+  // Join each log to its tenancy so the row can show tenant + unit (phone stays masked).
+  const tenancyIds = [...new Set(logs.map((log) => log.tenancyId).filter(Boolean).map(String))];
+  const tenancies = tenancyIds.length ? await TenancyModel.find({ _id: { $in: tenancyIds } }).lean() : [];
+  const [smsProfiles, smsApartments] = await Promise.all([
+    TenantProfileModel.find({ _id: { $in: tenancies.map((tenancy: any) => tenancy.tenantProfileId) } }).select("fullName").lean(),
+    ApartmentModel.find({ _id: { $in: tenancies.map((tenancy: any) => tenancy.apartmentId) } }).select("unitCode").lean(),
+  ]);
+  const smsTenancyById = new Map(tenancies.map((tenancy: any) => [String(tenancy._id), tenancy]));
+  const smsProfileById = new Map(smsProfiles.map((profile: any) => [String(profile._id), profile.fullName]));
+  const smsUnitById = new Map(smsApartments.map((apartment: any) => [String(apartment._id), apartment.unitCode]));
+  const contextOf = (log: SmsLogRow) => {
+    const tenancy: any = log.tenancyId ? smsTenancyById.get(String(log.tenancyId)) : null;
+    if (!tenancy) return null;
+    return { tenant: smsProfileById.get(String(tenancy.tenantProfileId)) || "", unit: smsUnitById.get(String(tenancy.apartmentId)) || "" };
+  };
+
   return (
     <>
       <PageTitle title="SMS log" subtitle="Payment SMS delivery, retries and gateway status" />
@@ -87,42 +108,40 @@ export default async function SmsLogPage({
         <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">⚠ {warning}</p>
       )}
 
-      <Card className="mb-5">
-        <CardContent className="p-4">
-          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
-            <div>
-              <label htmlFor="status" className="mb-1 block text-xs font-medium text-slate-600">Status</label>
-              <Select id="status" name="status" defaultValue={filters.status || ""}>
-                <option value="">All statuses</option>
-                {SMS_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-              </Select>
-            </div>
-            <div>
-              <label htmlFor="relatedType" className="mb-1 block text-xs font-medium text-slate-600">Type</label>
-              <Select id="relatedType" name="relatedType" defaultValue={filters.relatedType || ""}>
-                <option value="">All types</option>
-                {RELATED_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-              </Select>
-            </div>
-            <div>
-              <label htmlFor="phone" className="mb-1 block text-xs font-medium text-slate-600">Phone</label>
-              <Input id="phone" name="phone" placeholder="017… or +880…" defaultValue={filters.phone || ""} />
-            </div>
-            <div>
-              <label htmlFor="from" className="mb-1 block text-xs font-medium text-slate-600">From</label>
-              <Input id="from" name="from" type="date" defaultValue={filters.from || ""} />
-            </div>
-            <div>
-              <label htmlFor="to" className="mb-1 block text-xs font-medium text-slate-600">To</label>
-              <Input id="to" name="to" type="date" defaultValue={filters.to || ""} />
-            </div>
-            <div className="flex gap-2">
-              <Button type="submit" className="flex-1">Filter</Button>
-              {hasFilters && <Link href="/admin/sms" className="flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm">Reset</Link>}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+      <AppCard title="Filters" icon={Filter} className="mb-5">
+        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+          <div>
+            <label htmlFor="status" className="mb-1 block text-xs font-medium text-ink-muted">Status</label>
+            <Select id="status" name="status" defaultValue={filters.status || ""}>
+              <option value="">All statuses</option>
+              {SMS_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+            </Select>
+          </div>
+          <div>
+            <label htmlFor="relatedType" className="mb-1 block text-xs font-medium text-ink-muted">Type</label>
+            <Select id="relatedType" name="relatedType" defaultValue={filters.relatedType || ""}>
+              <option value="">All types</option>
+              {RELATED_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+            </Select>
+          </div>
+          <div>
+            <label htmlFor="phone" className="mb-1 block text-xs font-medium text-ink-muted">Phone</label>
+            <Input id="phone" name="phone" placeholder="017… or +880…" defaultValue={filters.phone || ""} />
+          </div>
+          <div>
+            <label htmlFor="from" className="mb-1 block text-xs font-medium text-ink-muted">From</label>
+            <Input id="from" name="from" type="date" defaultValue={filters.from || ""} />
+          </div>
+          <div>
+            <label htmlFor="to" className="mb-1 block text-xs font-medium text-ink-muted">To</label>
+            <Input id="to" name="to" type="date" defaultValue={filters.to || ""} />
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" className="flex-1">Filter</Button>
+            {hasFilters && <Link href="/admin/sms" className="flex min-h-11 items-center justify-center rounded-xl border border-card-border bg-white px-3 text-sm">Reset</Link>}
+          </div>
+        </form>
+      </AppCard>
 
       <p className="mb-3 text-xs text-slate-500">Showing {logs.length} most recent log(s). Phone numbers are masked.</p>
 
@@ -132,19 +151,15 @@ export default async function SmsLogPage({
         <div className="grid gap-3 xl:grid-cols-2">
           {logs.map((log) => {
             const id = String(log._id);
+            const context = contextOf(log);
             return (
-              <Card key={id} className="min-w-0">
-                <CardContent className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900">{maskPhone(log.to)}</p>
-                      <p className="truncate text-xs text-slate-500">
-                        {log.relatedType || "GENERAL"}
-                        {log.relatedId ? ` · ${log.relatedId.slice(-8)}` : ""} · {new Date(log.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                    <SmsStatusBadge status={log.status} />
-                  </div>
+              <AppCard key={id} icon={MessageSquare} title={maskPhone(log.to)} action={<SmsStatusBadge status={log.status} />}>
+                <div className="space-y-2">
+                  <p className="truncate text-xs text-ink-muted">
+                    {context ? `${context.tenant || "Tenant"} · Unit ${context.unit || "—"} · ` : ""}
+                    {log.relatedType || "GENERAL"}
+                    {log.relatedId ? ` · ${log.relatedId.slice(-8)}` : ""} · {new Date(log.createdAt).toLocaleString()}
+                  </p>
 
                   <p className="break-words text-sm text-slate-700">{log.body}</p>
 
@@ -174,8 +189,8 @@ export default async function SmsLogPage({
                       </form>
                     )}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </AppCard>
             );
           })}
         </div>

@@ -2,53 +2,42 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { ChevronRight, Home } from "lucide-react";
 
-const LABELS: Record<string, string> = {
-  dashboard: "Dashboard",
-  admins: "Admins",
-  properties: "Properties",
-  tenants: "Tenants",
-  billing: "Billing",
-  payments: "Payments",
-  reports: "Reports",
-  announcements: "Announcements",
-  sms: "SMS",
-  "audit-log": "Audit log",
-  settings: "Settings",
-  messages: "Messages",
-  invoices: "Invoices",
-  portal: "Portal",
-  apartment: "Apartment",
-  profile: "Profile",
-  notifications: "Notifications",
-  support: "Support",
-  pay: "Pay now",
-  "change-password": "Change password",
-  login: "Sign in",
-};
+type Crumb = { label: string; href?: string };
 
-function isObjectId(value: string) {
-  return /^[0-9a-fA-F]{24}$/.test(value);
-}
+// Session-long cache so revisiting a page does not refetch its trail.
+const cache = new Map<string, Crumb[]>();
 
-function labelFor(segment: string) {
-  if (isObjectId(segment)) return "Details";
-  if (LABELS[segment]) return LABELS[segment];
-  return segment
-    .split("-")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-/** Path-aware breadcrumb trail shown at the top of every page surface. */
+/** Path-aware breadcrumb trail with real entity names; shown at the top of every page surface. */
 export function Breadcrumbs() {
   const pathname = usePathname();
-  const segments = pathname.split("/").filter(Boolean);
-  const isPortal = segments[0] === "portal";
-  const home = isPortal ? "/portal/dashboard" : "/admin/dashboard";
-  // Drop the route-group root ("admin"/"portal"); Home represents it.
-  const trail = segments.slice(1);
+  const [items, setItems] = useState<Crumb[]>([]);
+
+  useEffect(() => {
+    if (!pathname) return;
+    const cached = cache.get(pathname);
+    if (cached) {
+      setItems(cached);
+      return;
+    }
+    setItems([]);
+    const controller = new AbortController();
+    fetch(`/api/breadcrumbs?path=${encodeURIComponent(pathname)}`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json) => {
+        if (!json?.items) return;
+        cache.set(pathname, json.items);
+        setItems(json.items);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [pathname]);
+
+  const segments = (pathname || "").split("/").filter(Boolean);
+  if (segments.length === 0) return null;
+  const home = segments[0] === "portal" ? "/portal/dashboard" : "/admin/dashboard";
 
   return (
     <nav aria-label="Breadcrumb" className="text-sm">
@@ -59,19 +48,18 @@ export function Breadcrumbs() {
             Home
           </Link>
         </li>
-        {trail.map((segment, index) => {
-          const href = "/" + segments.slice(0, index + 2).join("/");
-          const last = index === trail.length - 1;
+        {items.map((item, index) => {
+          const last = index === items.length - 1;
           return (
-            <li key={href} className="flex items-center gap-1.5">
+            <li key={`${item.label}-${index}`} className="flex items-center gap-1.5">
               <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-              {last ? (
-                <span aria-current="page" className="rounded-md px-1.5 py-1 font-medium text-slate-900">
-                  {labelFor(segment)}
+              {last || !item.href ? (
+                <span aria-current="page" className="max-w-[60ch] truncate rounded-md px-1.5 py-1 font-medium text-slate-900">
+                  {item.label}
                 </span>
               ) : (
-                <Link href={href} className="rounded-md px-1.5 py-1 hover:bg-brand-50 hover:text-brand-700">
-                  {labelFor(segment)}
+                <Link href={item.href} className="max-w-[40ch] truncate rounded-md px-1.5 py-1 hover:bg-brand-50 hover:text-brand-700">
+                  {item.label}
                 </Link>
               )}
             </li>

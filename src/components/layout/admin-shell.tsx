@@ -41,15 +41,19 @@ const nav = [
   { href: "/admin/settings", labelKey: "nav.settings", icon: Settings, roles: ["SUPER_ADMIN"] },
 ] as const;
 
+/** Sections that live under another nav entry (apartments belong to properties). */
+const EXTRA_MATCHES: Record<string, string[]> = { "/admin/properties": ["/admin/apartments"] };
+
 export function AdminShell({ children, user }: { children: React.ReactNode; user: ProfileUser }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const t = useTranslations();
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string) =>
+    [href, ...(EXTRA_MATCHES[href] || [])].some((path) => pathname === path || pathname.startsWith(`${path}/`));
   const items = nav.filter((item) => (item.roles as readonly string[]).includes(user.role));
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#eef6f2,transparent_45%),radial-gradient(circle_at_bottom_right,#e7f0eb,transparent_40%),#f4f7f5]">
+    <div className="min-h-screen bg-white">
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-brand-700/95 px-4 text-white shadow-sm backdrop-blur lg:px-6">
         <Link href="/admin/dashboard" className="flex items-center gap-2 font-semibold tracking-tight">
           <Home className="h-5 w-5" />
@@ -70,12 +74,12 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
       <div className="flex">
         <aside
           className={cn(
-            "sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur transition-[width] duration-300 ease-out lg:flex",
+            "sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-300 ease-out lg:flex",
             collapsed ? "w-[4.75rem]" : "w-64"
           )}
         >
           <div className={cn("flex items-center py-3", collapsed ? "justify-center px-2" : "justify-between px-4")}>
-            {!collapsed && <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Menu</span>}
+            {!collapsed && <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink/70">Menu</span>}
             <button
               type="button"
               onClick={() => setCollapsed((value) => !value)}
@@ -99,23 +103,23 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
                   className={cn(
                     "flex items-center rounded-xl py-2.5 text-sm font-medium transition",
                     collapsed ? "justify-center px-2" : "gap-3 px-3",
-                    active ? "bg-brand-100 text-brand-900 shadow-sm" : "text-slate-600 hover:bg-brand-50 hover:text-brand-800"
+                    active ? "bg-brand-600 text-white shadow-sm" : "text-ink hover:bg-brand-50 hover:text-brand-800"
                   )}
                 >
-                  <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "text-brand-800" : "text-slate-400")} />
+                  <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "text-white" : "text-ink/70")} />
                   {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
                 </Link>
               );
             })}
           </nav>
 
-          <div className={cn("border-t border-slate-100 p-3", collapsed && "flex justify-center")}>
+          <div className={cn("border-t border-line p-3", collapsed && "flex justify-center")}>
             <form action={logoutAction} className={collapsed ? "" : "w-full"}>
               <button
                 type="submit"
                 title={t("common.signOut")}
                 className={cn(
-                  "flex items-center rounded-xl text-sm font-medium text-slate-500 transition hover:bg-red-50 hover:text-red-600",
+                  "flex items-center rounded-xl text-sm font-medium text-ink transition hover:bg-red-50 hover:text-red-600",
                   collapsed ? "h-10 w-10 justify-center" : "w-full gap-3 px-3 py-2.5"
                 )}
               >
@@ -129,7 +133,7 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
         <main className="min-w-0 flex-1 px-4 py-5 pb-24 lg:px-6 lg:py-6 lg:pb-8">{children}</main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-slate-200 bg-white px-1 py-2 lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface px-1 py-2 lg:hidden">
         {items.slice(0, 5).map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);

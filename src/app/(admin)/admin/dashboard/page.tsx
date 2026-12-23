@@ -1,5 +1,6 @@
-﻿export const dynamic = "force-dynamic";
-import { PageTitle, Card, CardContent, CardHeader, Badge } from "@/components/ui/primitives";
+export const dynamic = "force-dynamic";
+import { PageTitle, Badge } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { Modal } from "@/components/ui/modal";
 import { getCurrentUser } from "@/lib/current-user";
 import { listBuildings } from "@/modules/properties/repository";
@@ -14,9 +15,14 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
   AlertTriangle,
+  BarChart3,
   Building2,
+  ChevronRight,
   CreditCard,
+  DoorOpen,
   FilePlus2,
+  Filter,
+  LayoutGrid,
   Megaphone,
   MessageSquare,
   Percent,
@@ -64,59 +70,59 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         }
       />
 
-      <form method="get" className="mb-5 flex flex-wrap items-end gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-sm">
-        <label className="flex min-w-40 flex-col gap-1">
-          <span className="text-[11px] text-slate-500">{t("dashboard.filters.building")}</span>
-          <select name="buildingId" defaultValue={query.buildingId || ""} className="min-h-10 rounded-lg border border-slate-300 bg-white px-2">
-            <option value="">{t("common.all")}</option>
-            {buildings.map((building: { _id: unknown; name: string }) => <option key={String(building._id)} value={String(building._id)}>{building.name}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[11px] text-slate-500">{t("dashboard.filters.from")}</span>
-          <input type="month" name="from" defaultValue={query.from || ""} className="min-h-10 rounded-lg border border-slate-300 px-2" />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[11px] text-slate-500">{t("dashboard.filters.to")}</span>
-          <input type="month" name="to" defaultValue={query.to || ""} className="min-h-10 rounded-lg border border-slate-300 px-2" />
-        </label>
-        <button type="submit" className="min-h-10 rounded-xl bg-brand-600 px-4 font-medium text-white hover:bg-brand-700">{t("dashboard.filters.apply")}</button>
-      </form>
+      <AppCard
+        title="Filters"
+        icon={Filter}
+        className="mb-4"
+      >
+        <form method="get" className="flex flex-wrap items-end gap-2 text-sm">
+          <label className="flex min-w-40 flex-col gap-1">
+            <span className="text-[11px] text-ink-muted">{t("dashboard.filters.building")}</span>
+            <select name="buildingId" defaultValue={query.buildingId || ""} className="min-h-10 rounded-lg border border-card-border bg-white px-2">
+              <option value="">{t("common.all")}</option>
+              {buildings.map((building: { _id: unknown; name: string }) => <option key={String(building._id)} value={String(building._id)}>{building.name}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-ink-muted">{t("dashboard.filters.from")}</span>
+            <input type="month" name="from" defaultValue={query.from || ""} className="min-h-10 rounded-lg border border-card-border px-2" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-ink-muted">{t("dashboard.filters.to")}</span>
+            <input type="month" name="to" defaultValue={query.to || ""} className="min-h-10 rounded-lg border border-card-border px-2" />
+          </label>
+          <button type="submit" className="min-h-10 rounded-xl bg-[#1F2937] px-4 font-medium text-white hover:bg-[#111827]">{t("dashboard.filters.apply")}</button>
+        </form>
+      </AppCard>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi href={`/admin/reports/building-rent?${filterQuery}`} label={t("dashboard.kpi.expected")} value={money(data.kpis.expected)} icon={FilePlus2} tone="amber" />
-        <Kpi href={`/admin/reports/building-rent?${filterQuery}`} label={t("dashboard.kpi.collected")} value={money(data.kpis.collected)} icon={Wallet} tone="emerald" />
-        <Kpi href={`/admin/reports/arrears-aging?${filterQuery}`} label={t("dashboard.kpi.outstanding")} value={money(data.kpis.outstanding)} icon={AlertTriangle} tone="rose" />
-        <Kpi href={`/admin/reports/building-rent?${filterQuery}`} label={t("dashboard.kpi.collectionRate")} value={`${data.kpis.collectionRate}%`} icon={Percent} tone="sky" />
-        <Kpi href="/admin/properties" label={t("dashboard.kpi.occupancy")} value={`${data.kpis.occupancy}%`} sub={`${data.kpis.occupied} / ${data.kpis.units}`} icon={Building2} tone="emerald" />
-        <Kpi href="/admin/properties" label={t("dashboard.kpi.vacant")} value={String(data.kpis.vacant)} icon={Building2} tone="slate" />
-        <Kpi href={`/admin/reports/arrears-aging?${filterQuery}`} label={t("dashboard.kpi.tenantsWithArrears")} value={String(data.kpis.tenantsWithArrears)} icon={Users} tone="rose" />
-        <Kpi href={`/admin/reports/tenant-rent?${filterQuery}`} label={t("dashboard.kpi.creditHeld")} value={money(data.kpis.creditHeld)} icon={CreditCard} tone="blue" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard href={`/admin/reports/building-rent?${filterQuery}`} icon={Wallet} tone="green" label={t("dashboard.kpi.collected")} value={money(data.kpis.collected)} note={`${data.kpis.collectionRate}% ${t("common.of")} ${money(data.kpis.expected + data.kpis.arrears)}`} />
+        <KpiCard href={`/admin/reports/building-rent?${filterQuery}`} icon={FilePlus2} tone="amber" label={t("dashboard.kpi.expected")} value={money(data.kpis.expected)} note={data.monthly[data.monthly.length - 1]?.label || ""} />
+        <KpiCard href={`/admin/reports/arrears-aging?${filterQuery}`} icon={AlertTriangle} tone="rose" label={t("dashboard.kpi.outstanding")} value={money(data.kpis.outstanding)} note={<span className="inline-flex items-center gap-1">{data.kpis.tenantsWithArrears} <span className="lowercase">{t("dashboard.kpi.tenantsWithArrears")}</span> <ChevronRight className="h-3 w-3" /></span>} />
+        <KpiCard href={`/admin/reports/building-rent?${filterQuery}`} icon={Percent} tone="blue" label={t("dashboard.kpi.collectionRate")} value={`${data.kpis.collectionRate}%`} note={`${money(data.kpis.collected)} ÷ ${money(data.kpis.expected + data.kpis.arrears)}`} />
+        <KpiCard href="/admin/properties" icon={Building2} tone="teal" label={t("dashboard.kpi.occupancy")} value={`${data.kpis.occupancy}%`} note={`${data.kpis.occupied}/${data.kpis.units}`} />
+        <KpiCard href="/admin/properties" icon={DoorOpen} tone="slate" label={t("dashboard.kpi.vacant")} value={String(data.kpis.vacant)} note={`${data.kpis.units} ${t("common.total")}`} />
+        <KpiCard href={`/admin/reports/arrears-aging?${filterQuery}`} icon={Users} tone="violet" label={t("dashboard.kpi.tenantsWithArrears")} value={String(data.kpis.tenantsWithArrears)} note={t("common.view")} />
+        <KpiCard href={`/admin/reports/tenant-rent?${filterQuery}`} icon={CreditCard} tone="green" label={t("dashboard.kpi.creditHeld")} value={money(data.kpis.creditHeld)} note={t("common.view")} />
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("dashboard.charts.monthly")}</h2></CardHeader>
-          <CardContent><CollectionChart data={data.monthly} /></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("dashboard.charts.byBuilding")}</h2></CardHeader>
-          <CardContent><BuildingCollectionChart data={data.byBuilding} /></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("dashboard.charts.methods")}</h2></CardHeader>
-          <CardContent><MethodSplitChart data={data.methods} /></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("dashboard.charts.aging")}</h2></CardHeader>
-          <CardContent><AgingChart data={data.aging} /></CardContent>
-        </Card>
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <AppCard title={t("dashboard.charts.monthly")} icon={BarChart3} tone="green">
+          <CollectionChart data={data.monthly} />
+        </AppCard>
+        <AppCard title={t("dashboard.charts.byBuilding")} icon={Building2} tone="teal">
+          <BuildingCollectionChart data={data.byBuilding} />
+        </AppCard>
+        <AppCard title={t("dashboard.charts.methods")} icon={CreditCard} tone="violet">
+          <MethodSplitChart data={data.methods} />
+        </AppCard>
+        <AppCard title={t("dashboard.charts.aging")} icon={AlertTriangle} tone="rose">
+          <AgingChart data={data.aging} />
+        </AppCard>
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="flex items-center justify-between"><h2 className="font-semibold">{t("dashboard.lists.recentPayments")}</h2><Link href="/admin/payments" className="text-xs text-brand-700">{t("dashboard.lists.viewAll")}</Link></CardHeader>
-          <CardContent>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <AppCard title={t("dashboard.lists.recentPayments")} icon={CreditCard} action={<Link href="/admin/payments" className="text-xs text-brand-700">{t("dashboard.lists.viewAll")}</Link>}>
             {data.recentPayments.length === 0 ? <Empty label={t("dashboard.lists.empty")} /> : (
               <ul className="divide-y divide-slate-100 text-sm">
                 {data.recentPayments.map((payment) => (
@@ -132,12 +138,9 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+        </AppCard>
 
-        <Card>
-          <CardHeader className="flex items-center justify-between"><h2 className="font-semibold">{t("dashboard.lists.pendingClaims")}</h2><Link href="/admin/payments" className="text-xs text-brand-700">{t("dashboard.lists.viewAll")}</Link></CardHeader>
-          <CardContent>
+        <AppCard title={t("dashboard.lists.pendingClaims")} icon={AlertTriangle} action={<Link href="/admin/payments" className="text-xs text-brand-700">{t("dashboard.lists.viewAll")}</Link>}>
             {data.pendingClaims.length === 0 ? <Empty label={t("dashboard.lists.empty")} /> : (
               <ul className="divide-y divide-slate-100 text-sm">
                 {data.pendingClaims.map((payment) => (
@@ -156,12 +159,9 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+        </AppCard>
 
-        <Card>
-          <CardHeader className="flex items-center justify-between"><h2 className="font-semibold">{t("dashboard.lists.topOverdue")}</h2><Link href={`/admin/reports/arrears-aging?${filterQuery}`} className="text-xs text-brand-700">{t("dashboard.lists.viewAll")}</Link></CardHeader>
-          <CardContent>
+        <AppCard title={t("dashboard.lists.topOverdue")} icon={Users} action={<Link href={`/admin/reports/arrears-aging?${filterQuery}`} className="text-xs text-brand-700">{t("dashboard.lists.viewAll")}</Link>}>
             {data.topOverdue.length === 0 ? <Empty label={t("dashboard.lists.empty")} /> : (
               <ul className="divide-y divide-slate-100 text-sm">
                 {data.topOverdue.map((row) => (
@@ -177,12 +177,9 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+        </AppCard>
 
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("dashboard.lists.leasesEnding")}</h2></CardHeader>
-          <CardContent>
+        <AppCard title={t("dashboard.lists.leasesEnding")} icon={DoorOpen}>
             {data.leasesEnding.length === 0 ? <Empty label={t("dashboard.lists.empty")} /> : (
               <ul className="divide-y divide-slate-100 text-sm">
                 {data.leasesEnding.map((row) => (
@@ -198,14 +195,11 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+        </AppCard>
       </div>
 
-      <Card className="mt-5">
-        <CardHeader><h2 className="font-semibold">{t("common.actions")}</h2></CardHeader>
-        <CardContent>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <AppCard title={t("common.actions")} icon={LayoutGrid} className="mt-4">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {isSuper ? (
               <>
                 <ActionLink href="/admin/admins" icon={ShieldCheck} title={t("nav.admins")} hint="Access & passwords" />
@@ -220,45 +214,57 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
             <ActionLink href="/admin/payments" icon={CreditCard} title={t("nav.payments")} hint={t("payments.subtitle")} />
             <ActionLink href="/admin/announcements" icon={Megaphone} title={t("nav.announcements")} hint={t("announcements.subtitle")} />
             <ActionLink href={isSuper ? "/admin/sms" : "/admin/reports"} icon={isSuper ? MessageSquare : Percent} title={isSuper ? t("nav.sms") : t("nav.reports")} hint="" />
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+      </AppCard>
     </>
   );
 }
 
-const TONES = {
-  amber: "border-amber-100 bg-gradient-to-br from-amber-50 to-white",
-  emerald: "border-emerald-100 bg-gradient-to-br from-emerald-50 to-white",
-  rose: "border-rose-100 bg-gradient-to-br from-rose-50 to-white",
-  sky: "border-sky-100 bg-gradient-to-br from-sky-50 to-white",
-  blue: "border-blue-100 bg-gradient-to-br from-blue-50 to-white",
-  slate: "border-slate-200 bg-white",
+/** Solid stat-card colors, matching the AppCard header tones. */
+const SOLID = {
+  green: "bg-[#358469]",
+  amber: "bg-[#C97A1F]",
+  rose: "bg-[#C05A50]",
+  blue: "bg-[#4A6BC0]",
+  violet: "bg-[#7B63B0]",
+  teal: "bg-[#2E9089]",
+  slate: "bg-[#6E645C]",
 } as const;
 
-function Kpi({
+function KpiCard({
   href,
+  icon: Icon,
+  tone = "green",
   label,
   value,
-  sub,
-  icon: Icon,
-  tone,
+  note,
 }: {
   href: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  tone?: keyof typeof SOLID;
   label: string;
   value: string;
-  sub?: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone: keyof typeof TONES;
+  note?: React.ReactNode;
 }) {
   return (
-    <Link href={href} className={cn("rounded-2xl border p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md", TONES[tone])}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-slate-600">{label}</p>
-        <Icon className="h-4 w-4 text-slate-400" />
+    <Link
+      href={href}
+      className={cn(
+        "group relative flex h-[124px] min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-[14px] p-4 text-center text-white shadow-[0_1px_2px_rgba(82,60,35,0.06),0_10px_24px_-18px_rgba(82,60,35,0.35)] transition hover:-translate-y-0.5 hover:shadow-md",
+        SOLID[tone]
+      )}
+    >
+      <span className="z-10 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide">
+        <Icon className="h-2.5 w-2.5 shrink-0" />
+        <span className="truncate">{label}</span>
+      </span>
+      <div className="z-10 min-w-0">
+        <p className="truncate text-lg font-medium tracking-tight" title={value}>
+          {value}
+        </p>
+        {note && <p className="mt-0.5 truncate text-[9px] text-white/75">{note}</p>}
       </div>
-      <p className="mt-2 truncate text-xl font-semibold tracking-tight text-slate-900">{value}</p>
-      {sub && <p className="text-[11px] text-slate-500">{sub}</p>}
+      <Icon className="pointer-events-none absolute -bottom-4 right-1 h-20 w-20 text-white/15" strokeWidth={1.2} aria-hidden />
     </Link>
   );
 }

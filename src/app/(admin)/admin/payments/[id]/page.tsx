@@ -1,7 +1,8 @@
 export const dynamic = "force-dynamic";
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { PageTitle, Card, CardContent, CardHeader, Badge } from "@/components/ui/primitives";
+import { PageTitle, Badge } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { getCurrentUser } from "@/lib/current-user";
 import { getPaymentDetail } from "@/modules/payments/service";
 import { TenantProfileModel } from "@/modules/tenancies/model";
@@ -9,6 +10,7 @@ import { ApartmentModel } from "@/modules/properties/model";
 import { formatDateLocalized, formatDateTimeDhaka, formatMoneyLocalized, formatMonthLabel } from "@/lib/format";
 import { ApproveClaimForm, InvoiceLinkPanel, RejectClaimForm, ReversePaymentForm } from "@/modules/payments/components/payment-claim-forms";
 import Link from "next/link";
+import { CheckCircle2, FileText, Link2, Receipt, RotateCcw } from "lucide-react";
 
 export default async function PaymentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -47,12 +49,8 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-5">
-          <Card>
-            <CardHeader className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold">{t("allocations")}</h2>
-              <Badge tone={statusTone}>{statusT(payment.status)}</Badge>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <AppCard icon={Receipt} title={t("allocations")} action={<Badge tone={statusTone}>{statusT(payment.status)}</Badge>}>
+            <div className="space-y-4">
               <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
                 <Info label={t("receiptNo")} value={payment.receiptNo || "—"} />
                 <Info label={t("method")} value={String(payment.method).replace("_", " ")} />
@@ -94,13 +92,12 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
                   </ul>
                 )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </AppCard>
 
           {payment.status === "PENDING_CONFIRMATION" && (
-            <Card>
-              <CardHeader><h2 className="font-semibold">{t("approveTitle")}</h2></CardHeader>
-              <CardContent className="space-y-5">
+            <AppCard icon={CheckCircle2} title={t("approveTitle")}>
+              <div className="space-y-5">
                 <ApproveClaimForm
                   paymentId={id}
                   amountMinor={payment.amount}
@@ -112,47 +109,40 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
                   }))}
                 />
                 <RejectClaimForm paymentId={id} />
-              </CardContent>
-            </Card>
+              </div>
+            </AppCard>
           )}
 
           {payment.status === "CONFIRMED" && (
-            <Card>
-              <CardHeader><h2 className="font-semibold">{t("reverse")}</h2></CardHeader>
-              <CardContent>
-                <ReversePaymentForm paymentId={id} />
-              </CardContent>
-            </Card>
+            <AppCard icon={RotateCcw} title={t("reverse")}>
+              <ReversePaymentForm paymentId={id} />
+            </AppCard>
           )}
         </div>
 
         <div className="space-y-5">
-          <Card>
-            <CardHeader><h2 className="font-semibold">{t("title", { receipt: payment.receiptNo || "—" })}</h2></CardHeader>
-            <CardContent className="space-y-2 text-sm">
+          <AppCard icon={FileText} title={t("title", { receipt: payment.receiptNo || "—" })}>
+            <div className="space-y-2 text-sm">
               <Info label="Tenant" value={<Link href={`/admin/tenants/${String(tenancy?._id)}`} className="text-brand-700 hover:underline">{(profile as any)?.fullName || "Tenant"}</Link>} />
               <Info label="Unit" value={(apartment as any)?.unitCode || "—"} />
               <Info label={t("status")} value={<Badge tone={statusTone}>{statusT(payment.status)}</Badge>} />
               <Info label={t("paidAt")} value={payment.paidAt ? formatDateLocalized(payment.paidAt, locale) : "—"} />
-            </CardContent>
-          </Card>
+            </div>
+          </AppCard>
 
           {payment.status === "CONFIRMED" && (
-            <Card>
-              <CardHeader><h2 className="font-semibold">{t("title", { receipt: payment.receiptNo || "—" })}</h2></CardHeader>
-              <CardContent>
-                <InvoiceLinkPanel
-                  paymentId={id}
-                  links={links.map((link: any) => ({
-                    id: String(link._id),
-                    expiresAt: new Date(link.expiresAt).toISOString(),
-                    revokedAt: link.revokedAt ? new Date(link.revokedAt).toISOString() : undefined,
-                    viewCount: link.viewCount || 0,
-                    lastViewedAt: link.lastViewedAt ? new Date(link.lastViewedAt).toISOString() : undefined,
-                  }))}
-                />
-              </CardContent>
-            </Card>
+            <AppCard icon={Link2} title={t("title", { receipt: payment.receiptNo || "—" })}>
+              <InvoiceLinkPanel
+                paymentId={id}
+                links={links.map((link: any) => ({
+                  id: String(link._id),
+                  expiresAt: new Date(link.expiresAt).toISOString(),
+                  revokedAt: link.revokedAt ? new Date(link.revokedAt).toISOString() : undefined,
+                  viewCount: link.viewCount || 0,
+                  lastViewedAt: link.lastViewedAt ? new Date(link.lastViewedAt).toISOString() : undefined,
+                }))}
+              />
+            </AppCard>
           )}
         </div>
       </div>

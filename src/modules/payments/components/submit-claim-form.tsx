@@ -3,6 +3,7 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import { submitPaymentClaimAction } from "@/modules/payments/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 export function SubmitClaimForm() {
   const t = useTranslations("payments.claimForm");
@@ -35,7 +36,9 @@ export function SubmitClaimForm() {
       </div>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" disabled={pending}>{pending ? t("submitting") : t("submit")}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>{t("submit")}</Button>
+      </FormActions>
     </form>
   );
 }

@@ -1,20 +1,107 @@
-﻿"use client";
-import { useActionState } from "react";
+"use client";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { assignTenancyAction } from "@/modules/tenancies/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
+import { formatMoney } from "@/lib/money";
 
-export function AssignTenancyForm({ apartments }: { apartments: { id: string; code: string; rent: string }[] }) {
+type ApartmentOption = {
+  id: string;
+  code: string;
+  buildingId: string;
+  rent: number;
+  charges: { key?: string; name: string; amount: number }[];
+};
+
+export function AssignTenancyForm({ buildings, apartments }: { buildings: { id: string; name: string }[]; apartments: ApartmentOption[] }) {
   const [state, action, pending] = useActionState(assignTenancyAction, null as any);
+  const [buildingId, setBuildingId] = useState("");
+  const [apartmentId, setApartmentId] = useState("");
+  const [documentName, setDocumentName] = useState("");
+  const [documentUrl, setDocumentUrl] = useState("");
+  const previewUrl = useRef("");
+
+  useEffect(() => () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+  }, []);
+
+  const buildingApartments = useMemo(() => apartments.filter((apartment) => apartment.buildingId === buildingId), [apartments, buildingId]);
+  const selected = buildingApartments.find((apartment) => apartment.id === apartmentId);
+  const breakdown = selected?.charges ?? [];
+  const total = breakdown.reduce((sum, charge) => sum + charge.amount, 0);
+
+  const handleDocument = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+    previewUrl.current = file ? URL.createObjectURL(file) : "";
+    setDocumentUrl(previewUrl.current);
+    setDocumentName(file?.name || "");
+  };
+
   return (
     <form action={action} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <Label htmlFor="apartmentId">Apartment</Label>
-          <Select id="apartmentId" name="apartmentId" required defaultValue="">
-            <option value="" disabled>Select vacant apartment</option>
-            {apartments.map((a) => <option key={a.id} value={a.id}>{a.code} (rent {a.rent})</option>)}
+          <Label htmlFor="buildingFilter">Property</Label>
+          <Select
+            id="buildingFilter"
+            required
+            value={buildingId}
+            onChange={(event) => {
+              setBuildingId(event.target.value);
+              setApartmentId("");
+            }}
+          >
+            <option value="" disabled>Select property</option>
+            {buildings.map((building) => <option key={building.id} value={building.id}>{building.name}</option>)}
           </Select>
         </div>
+        <div>
+          <Label htmlFor="apartmentId">Apartment</Label>
+          <Select
+            id="apartmentId"
+            name="apartmentId"
+            required
+            value={apartmentId}
+            onChange={(event) => setApartmentId(event.target.value)}
+            disabled={!buildingId}
+          >
+            <option value="" disabled>{buildingId ? (buildingApartments.length ? "Select vacant apartment" : "No vacant apartments in this property") : "Select a property first"}</option>
+            {buildingApartments.map((apartment) => (
+              <option key={apartment.id} value={apartment.id}>{apartment.code} (rent {(apartment.rent / 100).toFixed(2)})</option>
+            ))}
+          </Select>
+        </div>
+
+        {selected && (
+          <div className="rounded-xl border border-line p-3 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">Rent breakdown · {selected.code}</p>
+              <p className="text-sm font-semibold text-brand-800">Total: {formatMoney(total)}</p>
+            </div>
+            <ul className="mt-2 divide-y divide-slate-100 text-sm">
+              {breakdown.map((charge, index) => (
+                <li key={`${charge.key || charge.name}-${index}`} className="flex items-center justify-between gap-3 py-1.5">
+                  <span className="min-w-0 truncate">{charge.name}</span>
+                  <span className="shrink-0 tabular-nums">{formatMoney(charge.amount)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-ink-muted">Reflects the apartment&apos;s current rent and charges; increases or reductions appear here automatically.</p>
+          </div>
+        )}
+
+        <div className="sm:col-span-2">
+          <Label htmlFor="document">Tenant document (PDF, optional)</Label>
+          <Input id="document" name="document" type="file" accept="application/pdf" onChange={handleDocument} />
+          {documentUrl && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+              <span className="truncate">{documentName}</span>
+              <a href={documentUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">View PDF</a>
+            </p>
+          )}
+        </div>
+
         <div>
           <Label htmlFor="startDate">Start date</Label>
           <Input id="startDate" name="startDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
@@ -40,10 +127,6 @@ export function AssignTenancyForm({ apartments }: { apartments: { id: string; co
           <Input id="nationalId" name="nationalId" />
         </div>
         <div>
-          <Label htmlFor="monthlyRent">Monthly rent</Label>
-          <Input id="monthlyRent" name="monthlyRent" type="number" step="0.01" min="0" required defaultValue={apartments[0]?.rent || "0"} />
-        </div>
-        <div>
           <Label htmlFor="deposit">Security deposit</Label>
           <Input id="deposit" name="deposit" type="number" step="0.01" min="0" defaultValue={0} />
         </div>
@@ -55,10 +138,7 @@ export function AssignTenancyForm({ apartments }: { apartments: { id: string; co
           <Label htmlFor="dueDay">Due day</Label>
           <Input id="dueDay" name="dueDay" type="number" min={1} max={28} defaultValue={10} />
         </div>
-        <div className="sm:col-span-2">
-          <Label htmlFor="charges">Recurring charges (e.g. Water:200,Electricity:500)</Label>
-          <Input id="charges" name="charges" placeholder="Water:200,Gas:100,Internet:500" />
-        </div>
+
         <div>
           <Label htmlFor="address">Permanent address</Label>
           <Input id="address" name="address" />
@@ -96,7 +176,9 @@ export function AssignTenancyForm({ apartments }: { apartments: { id: string; co
           <p>Temporary password (shown once): <strong className="font-mono text-base">{state.data.generatedPassword}</strong></p>
         </div>
       )}
-      <Button type="submit" disabled={pending}>{pending ? "Assigning..." : "Assign tenant"}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>Assign tenant</Button>
+      </FormActions>
     </form>
   );
 }

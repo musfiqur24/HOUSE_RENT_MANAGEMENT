@@ -1,25 +1,56 @@
 ﻿@import "tailwindcss";
 
 @theme {
-  --color-brand-50: #eef6f2;
-  --color-brand-100: #dcebe4;
-  --color-brand-200: #b9d8ca;
-  --color-brand-300: #8dbda9;
-  --color-brand-400: #5b9f86;
-  --color-brand-500: #358469;
-  --color-brand-600: #16795c;
-  --color-brand-700: #0f6b51;
-  --color-brand-800: #0d5742;
-  --color-brand-900: #0a4636;
-  --color-app: #f2f4f3;
+  /* Brand green scale (primary #176B52) */
+  --color-brand-50: #eef5f1;
+  --color-brand-100: #dcebe3;
+  --color-brand-200: #bbd8c9;
+  --color-brand-300: #93bfa9;
+  --color-brand-400: #64a187;
+  --color-brand-500: #3e866b;
+  --color-brand-600: #176b52;
+  --color-brand-700: #125844;
+  --color-brand-800: #0e4636;
+  --color-brand-900: #0b3528;
+
+  /* Warm neutral remap: the app was written with slate-*; retint it warm
+     instead of touching every class. Matches the ivory theme. */
+  --color-slate-50: #faf6ef;
+  --color-slate-100: #f4ecdf;
+  --color-slate-200: #e8dac5;
+  --color-slate-300: #d9c7ac;
+  --color-slate-400: #b8a48b;
+  --color-slate-500: #8a7765;
+  --color-slate-600: #6b5d50;
+  --color-slate-700: #554a3f;
+  --color-slate-800: #3d342b;
+  --color-slate-900: #000000;
+  --color-slate-950: #211b16;
+
+  /* Warm ivory theme tokens */
+  --color-app: #ffffff;
+  --color-surface: #fffdf9;
+  --color-line: #e8dac5;
+  --color-ink: #000000;
+  --color-ink-muted: #6b5d50;
+  --color-sidebar: #ffffff;
+  --color-accent: #d9822b;
+  --color-danger: #b3362d;
+
+  /* Shared AppCard surface */
+  --color-card-header: #e3f0ea;
+  --color-card-title: #14503d;
+  --color-card-body: #fffcf6;
+  --color-card-footer: #fafafa;
+  --color-card-border: #d4d4d4;
 }
 
 :root {
-  --background: #f2f4f3;
-  --foreground: #0f172a;
-  --brand: #0f6b51;
-  --brand-dark: #0d5742;
-  --danger: #dc2626;
+  --background: #ffffff;
+  --foreground: #2f261f;
+  --brand: #176b52;
+  --brand-dark: #125844;
+  --danger: #b3362d;
 }
 
 body {
@@ -118,7 +149,7 @@ summary {
 .skeleton {
   position: relative;
   overflow: hidden;
-  background-color: #e5eae7;
+  background-color: #efe6d6;
 }
 
 .skeleton::after {

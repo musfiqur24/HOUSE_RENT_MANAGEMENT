@@ -13,3 +13,10 @@ export const settingsSchema = z.object({
   templateReceived: z.string().optional().or(z.literal("")),
   templateOverdue: z.string().optional().or(z.literal("")),
 });
+
+export const chargeTypeSchema = z.object({
+  key: z.string().trim().max(40).optional().or(z.literal("")),
+  name: z.string().trim().min(1, "Name is required").max(60),
+  kind: z.enum(["FIXED", "VARIABLE"]).default("FIXED"),
+  amount: z.coerce.number().min(0, "Amount cannot be negative").optional(), // major units; absent when hidden
+});

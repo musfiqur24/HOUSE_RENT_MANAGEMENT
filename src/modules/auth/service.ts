@@ -6,6 +6,8 @@ import { createSessionToken, type SessionPayload } from "@/lib/session";
 import { UserModel } from "./model";
 import { loginSchema, changePasswordSchema, updateProfileSchema } from "./schema";
 import { writeAudit } from "@/modules/audit/service";
+import { ApartmentModel } from "@/modules/properties/model";
+import { TenancyModel } from "@/modules/tenancies/model";
 
 /**
  * A valid bcrypt hash used only to equalize timing when the phone number does
@@ -25,6 +27,32 @@ async function findLoginUser(identifier: string) {
   return byEmail?.role === "SUPER_ADMIN" ? byEmail : null;
 }
 
+/**
+ * Tenants can sign in with the apartment's fixed portal id (floor_unit code).
+ * The id is not globally unique, so each matching apartment is checked against
+ * the password and the first one with an active tenancy wins.
+ */
+async function findApartmentLogin(identifier: string, password: string) {
+  const apartments: any[] = await ApartmentModel.find({ accessId: identifier, isArchived: { $ne: true } })
+    .select("_id accessPasswordHash")
+    .lean();
+  let passwordOk = false;
+  if (apartments.length === 0) {
+    await verifyPassword(password, DUMMY_PASSWORD_HASH);
+    return { user: null, passwordOk };
+  }
+  for (const apartment of apartments) {
+    if (!apartment.accessPasswordHash) continue;
+    if (!(await verifyPassword(password, apartment.accessPasswordHash))) continue;
+    passwordOk = true;
+    const tenancy: any = await TenancyModel.findOne({ apartmentId: apartment._id, status: "ACTIVE" }).select("userId").lean();
+    if (!tenancy) continue;
+    const user = await UserModel.findById(tenancy.userId);
+    if (user) return { user, passwordOk };
+  }
+  return { user: null, passwordOk };
+}
+
 export async function authenticate(input: unknown) {
   const data = loginSchema.parse(input);
   const identifier = data.identifier.trim();
@@ -34,27 +62,31 @@ export async function authenticate(input: unknown) {
   }
   await connectDB();
   const user = await findLoginUser(identifier);
-  const passwordOk = await verifyPassword(data.password, user?.passwordHash || DUMMY_PASSWORD_HASH);
-  if (!user || !user.isActive || !passwordOk) {
-    throw new AppError("Invalid email/phone or password", 401, "INVALID_CREDENTIALS");
+  const apartmentLogin = user ? null : await findApartmentLogin(identifier, data.password);
+  const account = user || apartmentLogin?.user;
+  const passwordOk = user ? await verifyPassword(data.password, user.passwordHash) : !!apartmentLogin?.passwordOk;
+  if (!account || !account.isActive || !passwordOk) {
+    throw new AppError("Invalid email/phone/apartment ID or password", 401, "INVALID_CREDENTIALS");
   }
 
-  user.lastLoginAt = new Date();
-  await user.save();
+  // The apartment password is admin-managed, so it is never treated as temporary.
+  if (!user) account.mustChangePassword = false;
+  account.lastLoginAt = new Date();
+  await account.save();
   resetRateLimit(limitKey);
 
   const payload: SessionPayload = {
-    sub: String(user._id),
-    role: user.role,
-    name: user.name,
-    phone: user.phone || "",
-    tokenVersion: user.tokenVersion ?? 0,
-    tenantProfileId: user.tenantProfileId ? String(user.tenantProfileId) : undefined,
-    tenancyId: user.activeTenancyId ? String(user.activeTenancyId) : undefined,
-    mustChangePassword: !!user.mustChangePassword,
+    sub: String(account._id),
+    role: account.role,
+    name: account.name,
+    phone: account.phone || "",
+    tokenVersion: account.tokenVersion ?? 0,
+    tenantProfileId: account.tenantProfileId ? String(account.tenantProfileId) : undefined,
+    tenancyId: account.activeTenancyId ? String(account.activeTenancyId) : undefined,
+    mustChangePassword: !!account.mustChangePassword,
   };
   const token = await createSessionToken(payload);
-  return { token, payload, locale: user.locale === "bn" ? "bn" : "en" };
+  return { token, payload, locale: account.locale === "bn" ? "bn" : "en" };
 }
 
 export async function changePassword(userId: string, tokenVersion: number, input: unknown) {

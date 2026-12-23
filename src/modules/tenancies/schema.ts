@@ -18,11 +18,27 @@ export const assignTenancySchema = tenantProfileSchema.extend({
   apartmentId: z.string().min(1, "Apartment is required"),
   startDate: z.string().min(1, "Start date is required"),
   leaseEndDate: z.string().optional().or(z.literal("")),
-  monthlyRent: z.coerce.number().min(0),
+  // Optional: the apartment's House Rent charge is the source of truth.
+  monthlyRent: z.coerce.number().min(0).optional(),
   deposit: z.coerce.number().min(0).default(0),
   billingDay: z.coerce.number().int().min(1).max(28).default(1),
   dueDay: z.coerce.number().int().min(1).max(28).default(10),
-  charges: z.string().optional().or(z.literal("")),
+  // New structured form: selected charge types with their amounts. The legacy
+  // "Name:Amount,..." string is still accepted for old callers.
+  charges: z
+    .union([
+      z.string(),
+      z.array(
+        z.object({
+          key: z.string().trim().min(1),
+          name: z.string().trim().min(1),
+          type: z.enum(["FIXED", "VARIABLE"]).default("FIXED"),
+          amount: z.coerce.number().min(0).default(0),
+        })
+      ),
+    ])
+    .optional(),
+  document: z.object({ url: z.string().min(1), name: z.string().min(1) }).optional(),
   sendSms: z.string().optional(),
 });
 
@@ -34,9 +50,25 @@ export const endTenancySchema = z.object({
   deductions: z.coerce.number().min(0).default(0),
 });
 
+export const updateChargesSchema = z.object({
+  tenancyId: z.string().min(1),
+  effectiveMonth: z.string().regex(/^\d{4}-\d{2}$/, "Choose the effective month"),
+  charges: z.array(
+    z.object({
+      key: z.string().trim().min(1),
+      name: z.string().trim().min(1),
+      type: z.enum(["FIXED", "VARIABLE"]).default("FIXED"),
+      amount: z.coerce.number().min(0),
+    })
+  ),
+  note: z.string().trim().optional().or(z.literal("")),
+});
+
 export const updateLeaseSchema = z.object({
   tenancyId: z.string().min(1),
-  monthlyRent: z.coerce.number().min(0),
-  effectiveFrom: z.string().min(1),
+  mode: z.enum(["FIXED", "PERCENT"]).default("FIXED"),
+  // Signed: positive raises the rent, negative lowers it.
+  value: z.coerce.number(),
+  effectiveMonth: z.string().regex(/^\d{4}-\d{2}$/, "Choose the effective month"),
   note: z.string().trim().optional().or(z.literal("")),
 });

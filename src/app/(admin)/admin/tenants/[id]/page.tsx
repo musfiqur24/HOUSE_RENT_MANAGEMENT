@@ -1,7 +1,7 @@
-﻿export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic";
 import { notFound, redirect } from "next/navigation";
-import { PageTitle, Card, CardContent, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
-import { Modal } from "@/components/ui/modal";
+import { PageTitle, Badge, EmptyState } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { getTenancy, listApartmentHistory, getTenantProfile } from "@/modules/tenancies/repository";
 import { getBuilding } from "@/modules/properties/repository";
 import { ApartmentModel } from "@/modules/properties/model";
@@ -11,7 +11,13 @@ import { getTenancyStatement } from "@/modules/payments/service";
 import { PaymentSummaryCard } from "@/modules/payments/components/payment-summary-card";
 import { TenancyMonthsTable } from "@/modules/payments/components/tenancy-months-table";
 import { LedgerStatement } from "@/modules/payments/components/ledger-statement";
-import { EndTenancyForm, UpdateLeaseForm } from "@/modules/tenancies/components/tenancy-forms";
+import { EditChargesDialog, EndTenancyDialog, UpdateRentDialog } from "@/modules/tenancies/components/tenancy-dialogs";
+import { getChargeTypes } from "@/modules/settings/service";
+import { UserModel } from "@/modules/auth/model";
+import { formatMonthLabel, formatDateLocalized } from "@/lib/format";
+import { getLocale } from "next-intl/server";
+import { isObjectId, monthKey } from "@/lib/utils";
+import { FileText, History, Receipt, TrendingUp, UserRound } from "lucide-react";
 
 
 export default async function TenantDetailPage({
@@ -23,13 +29,14 @@ export default async function TenantDetailPage({
 }) {
   const { id } = await params;
   const filter = await searchParams;
+  if (!isObjectId(id)) notFound();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const tenancy = await getTenancy(id, user);
   if (!tenancy) notFound();
   const [profile, history, statement] = await Promise.all([
     getTenantProfile(String((tenancy as any).tenantProfileId), user),
-    listApartmentHistory(String((tenancy as any).apartmentId)),
+    isObjectId(String((tenancy as any).apartmentId)) ? listApartmentHistory(String((tenancy as any).apartmentId)) : [],
     getTenancyStatement(id, user, {
       type: filter.type || undefined,
       from: filter.from ? new Date(`${filter.from}T00:00:00`) : undefined,
@@ -37,8 +44,16 @@ export default async function TenantDetailPage({
     }),
   ]);
   await connectDB();
-  const apartment = await ApartmentModel.findById((tenancy as any).apartmentId).lean();
-  const building = apartment ? await getBuilding(String((apartment as any).buildingId), user) : null;
+  const apartment = isObjectId(String((tenancy as any).apartmentId))
+    ? await ApartmentModel.findById((tenancy as any).apartmentId).lean()
+    : null;
+  const building = apartment && isObjectId(String((apartment as any).buildingId)) ? await getBuilding(String((apartment as any).buildingId), user) : null;
+  const locale = await getLocale();
+  const rentHistory: any[] = [...((tenancy as any).rentHistory || [])].sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime());
+  const changerIds = [...new Set(rentHistory.map((entry) => entry.changedBy).filter(Boolean).map(String))];
+  const changers = changerIds.length ? await UserModel.find({ _id: { $in: changerIds } }).select("name").lean() : [];
+  const changerById = new Map(changers.map((changer) => [String(changer._id), changer.name]));
+  const chargeTypes = await getChargeTypes();
 
   return (
     <>
@@ -48,22 +63,9 @@ export default async function TenantDetailPage({
         action={
           (tenancy as any).status === "ACTIVE" ? (
             <div className="flex flex-wrap gap-2">
-              <Modal
-                title="Update rent"
-                description="Schedule a new rent amount from an effective date."
-                triggerVariant="secondary"
-                trigger="Update rent"
-              >
-                <UpdateLeaseForm tenancyId={id} currentRentMinor={(tenancy as any).monthlyRent} />
-              </Modal>
-              <Modal
-                title="End tenancy"
-                description="This frees the apartment and revokes the tenant's portal access."
-                triggerVariant="danger"
-                trigger="End tenancy"
-              >
-                <EndTenancyForm tenancyId={id} />
-              </Modal>
+              <UpdateRentDialog tenancyId={id} currentRentMinor={(tenancy as any).monthlyRent} />
+              <EditChargesDialog tenancyId={id} chargeTypes={chargeTypes} currentCharges={((tenancy as any).chargeTemplate || []).map((charge: any) => ({ key: charge.key, name: charge.name, amount: charge.amount, type: charge.type }))} />
+              <EndTenancyDialog tenancyId={id} />
             </div>
           ) : undefined
         }
@@ -72,18 +74,16 @@ export default async function TenantDetailPage({
         <div className="min-w-0 space-y-5">
           <PaymentSummaryCard statement={statement} />
 
-          <Card>
-            <CardContent className="space-y-6">
+          <AppCard icon={Receipt} title="Statement">
+            <div className="space-y-6">
               <TenancyMonthsTable statement={statement} />
-              <div className="border-t border-slate-100 pt-5">
+              <div className="border-t border-card-border pt-5">
                 <LedgerStatement statement={statement} tenancyId={id} filter={filter} />
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </AppCard>
 
-          <Card>
-            <CardHeader><h2 className="font-semibold">Tenancy</h2></CardHeader>
-            <CardContent>
+          <AppCard icon={FileText} title="Tenancy">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Info label="Status" value={<Badge tone={(tenancy as any).status === "ACTIVE" ? "green" : "slate"}>{(tenancy as any).status}</Badge>} />
                 <Info label="Start date" value={new Date((tenancy as any).startDate).toLocaleDateString()} />
@@ -102,12 +102,39 @@ export default async function TenantDetailPage({
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+              {(tenancy as any).document?.url && (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <a href={(tenancy as any).document.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
+                    <FileText className="h-4 w-4" /> View tenant document ({(tenancy as any).document.name})
+                  </a>
+                </div>
+              )}
+          </AppCard>
 
-          <Card>
-            <CardHeader><h2 className="font-semibold">Apartment history</h2></CardHeader>
-            <CardContent>
+          <AppCard icon={TrendingUp} title="Rent history">
+              {rentHistory.length === 0 ? <EmptyState title="No rent changes yet" /> : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {rentHistory.map((entry, index) => (
+                    <li key={index} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {entry.oldAmount != null ? `${(entry.oldAmount / 100).toFixed(2)} → ` : ""}
+                          {((entry.newAmount ?? entry.amount) / 100).toFixed(2)}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {entry.changedAt ? formatDateLocalized(entry.changedAt, locale) : ""}
+                          {entry.changedBy ? ` · ${changerById.get(String(entry.changedBy)) || "Admin"}` : ""}
+                          {entry.note ? ` · ${entry.note}` : ""}
+                        </p>
+                      </div>
+                      <Badge tone="amber">From {formatMonthLabel(monthKey(new Date(entry.effectiveFrom)), locale)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </AppCard>
+
+          <AppCard icon={History} title="Apartment history">
               {history.length === 0 ? <EmptyState title="No history" /> : (
                 <div className="space-y-2">
                   {history.map((h: any) => (
@@ -118,22 +145,18 @@ export default async function TenantDetailPage({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </AppCard>
         </div>
         <div className="min-w-0 space-y-5">
-          <Card>
-            <CardHeader><h2 className="font-semibold">Tenant profile</h2></CardHeader>
-            <CardContent>
+          <AppCard icon={UserRound} title="Tenant profile">
               <div className="space-y-2 text-sm">
                 <Info label="Phone" value={profile?.phone || "—"} />
                 <Info label="Email" value={profile?.email || "—"} />
                 <Info label="National ID" value={profile?.nationalId ? "••••" + String(profile.nationalId).slice(-4) : "—"} />
                 <Info label="Address" value={profile?.address || "—"} />
                 <Info label="Emergency" value={profile?.emergencyContact?.name ? `${profile.emergencyContact.name} (${profile.emergencyContact.phone})` : "—"} />
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+          </AppCard>
         </div>
       </div>
     </>

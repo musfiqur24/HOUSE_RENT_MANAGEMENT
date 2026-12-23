@@ -45,7 +45,7 @@ export function TenantShell({ children, userName }: { children: React.ReactNode;
 
       <main className="mx-auto max-w-5xl px-4 py-5 pb-24 sm:py-8">{children}</main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-slate-200 bg-white px-1 py-2 sm:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface px-1 py-2 sm:hidden">
         {nav.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);

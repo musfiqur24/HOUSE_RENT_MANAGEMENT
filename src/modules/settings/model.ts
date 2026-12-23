@@ -8,6 +8,30 @@ const utilityItemSchema = new Schema(
   { _id: false }
 );
 
+// Configurable recurring charges. House Rent is required and cannot be disabled.
+const chargeTypeSchema = new Schema(
+  {
+    key: { type: String, required: true },
+    name: { type: String, required: true },
+    nameBn: { type: String },
+    kind: { type: String, enum: ["FIXED", "VARIABLE"], default: "FIXED" },
+    enabled: { type: Boolean, default: true },
+    required: { type: Boolean, default: false },
+    defaultAmount: { type: Number, default: 0 }, // minor units
+  },
+  { _id: false }
+);
+
+export const HOUSE_RENT_KEY = "HOUSE_RENT";
+
+export const DEFAULT_CHARGE_TYPES = [
+  { key: HOUSE_RENT_KEY, name: "House Rent", kind: "FIXED", enabled: true, required: true, defaultAmount: 0 },
+  { key: "GAS", name: "Gas Bill", kind: "FIXED", enabled: true, required: false, defaultAmount: 0 },
+  { key: "WATER", name: "Water Bill", kind: "FIXED", enabled: true, required: false, defaultAmount: 0 },
+  { key: "UTILITIES", name: "Utilities", kind: "VARIABLE", enabled: true, required: false, defaultAmount: 0 },
+  { key: "SERVICE_CHARGE", name: "Service Charge", kind: "FIXED", enabled: true, required: false, defaultAmount: 0 },
+] as const;
+
 const settingsSchema = new Schema(
   {
     key: { type: String, required: true, unique: true, default: "singleton" },
@@ -29,6 +53,10 @@ const settingsSchema = new Schema(
         { name: "Internet", amount: 0, type: "FIXED" },
         { name: "Parking", amount: 0, type: "FIXED" },
       ],
+    },
+    chargeTypes: {
+      type: [chargeTypeSchema],
+      default: DEFAULT_CHARGE_TYPES.map((charge) => ({ ...charge })),
     },
     templates: {
       type: [

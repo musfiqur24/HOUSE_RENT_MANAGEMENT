@@ -22,6 +22,23 @@ const tenantProfileSchema = new Schema(
   { timestamps: true }
 );
 
+const chargeEntrySchema = new Schema(
+  { key: String, name: { type: String, required: true }, amount: { type: Number, default: 0 }, type: { type: String, enum: ["FIXED", "VARIABLE"], default: "FIXED" } },
+  { _id: false }
+);
+
+// A dated snapshot of the recurring charges, applied to invoices from effectiveFrom onward.
+const chargeChangeSchema = new Schema(
+  {
+    charges: { type: [chargeEntrySchema], default: [] },
+    effectiveFrom: Date,
+    changedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    changedAt: Date,
+    note: String,
+  },
+  { _id: false }
+);
+
 const tenancySchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
@@ -36,22 +53,29 @@ const tenancySchema = new Schema(
     baseRent: { type: Number }, // original rent for historical months
     deposit: { type: Number, default: 0 },
     chargeTemplate: {
-      type: [
-        {
-          name: { type: String, required: true },
-          amount: { type: Number, default: 0 },
-          type: { type: String, enum: ["FIXED", "VARIABLE"], default: "FIXED" },
-        },
-      ],
+      type: [chargeEntrySchema],
       default: [],
     },
+    chargeHistory: { type: [chargeChangeSchema], default: [] },
     billingDay: { type: Number, default: 1 },
     dueDay: { type: Number, default: 10 },
     lateFeeRule: { type: Schema.Types.Mixed },
     rentHistory: {
-      type: [{ amount: Number, effectiveFrom: Date, note: String }],
+      type: [
+        {
+          amount: Number,
+          effectiveFrom: Date,
+          note: String,
+          oldAmount: Number,
+          newAmount: Number,
+          mode: String,
+          changedBy: { type: Schema.Types.ObjectId, ref: "User" },
+          changedAt: Date,
+        },
+      ],
       default: [],
     },
+    document: { url: String, name: String, uploadedAt: Date },
     endReason: { type: String },
     settlement: { type: Schema.Types.Mixed },
   },

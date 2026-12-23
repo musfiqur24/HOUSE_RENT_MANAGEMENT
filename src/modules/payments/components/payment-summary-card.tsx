@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { Card, CardContent, CardHeader } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { formatDateLocalized, formatMoneyLocalized } from "@/lib/format";
+import { Wallet } from "lucide-react";
 import type { TenancyStatement } from "../service";
 
 /** Billed / paid / outstanding / credit / overdue headline for one tenancy. */
@@ -20,19 +21,19 @@ export async function PaymentSummaryCard({ statement }: { statement: TenancyStat
     },
   ];
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-semibold">{t("title")}</h2>
-        {summary.maxDaysOverdue > 0 && <p className="mt-1 text-xs text-rose-600">{t("maxDaysOverdue", { days: summary.maxDaysOverdue })}</p>}
-      </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+    <AppCard
+      icon={Wallet}
+      title={t("title")}
+      action={summary.maxDaysOverdue > 0 ? <span className="text-xs font-medium text-rose-600">{t("maxDaysOverdue", { days: summary.maxDaysOverdue })}</span> : undefined}
+    >
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {items.map((item) => (
-          <div key={item.label}>
-            <p className="text-xs text-slate-500">{item.label}</p>
+          <div key={item.label} className="min-w-0">
+            <p className="text-xs text-ink-muted">{item.label}</p>
             <p className={`mt-0.5 truncate text-sm font-semibold sm:text-base ${item.tone || "text-slate-900"}`}>{item.value}</p>
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </AppCard>
   );
 }

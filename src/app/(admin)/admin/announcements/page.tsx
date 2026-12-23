@@ -1,5 +1,6 @@
-﻿export const dynamic = "force-dynamic";
-import { PageTitle, Card, CardContent, EmptyState, Badge } from "@/components/ui/primitives";
+export const dynamic = "force-dynamic";
+import { PageTitle, EmptyState, Badge } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
 import { Modal } from "@/components/ui/modal";
 import { connectDB } from "@/lib/db";
 import { AnnouncementModel } from "@/modules/notifications/model";
@@ -32,24 +33,23 @@ export default async function AdminAnnouncementsPage() {
         }
       />
       {list.length === 0 ? <EmptyState title={t("announcements.empty")} /> : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((announcement: any) => {
             const preferred = locale === "bn" ? announcement.bodyBn || announcement.body : announcement.bodyEn || announcement.body;
             return (
-              <Card key={String(announcement._id)}>
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="font-semibold">{locale === "bn" ? announcement.titleBn || announcement.title : announcement.titleEn || announcement.title}</h2>
-                    <span className="shrink-0 text-xs text-slate-500">{formatDateTimeDhaka(announcement.publishAt, locale)}</span>
-                  </div>
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{preferred}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-                    <Badge tone="blue">{announcement.target.type}{announcement.target.ids?.length ? ` · ${announcement.target.ids.length}` : ""}</Badge>
-                    {announcement.sendSms && <Badge tone="amber">{t("status.SMS")}</Badge>}
-                    {announcement.expiresAt && <Badge tone="slate">{t("announcements.expiresAt")}: {formatDateTimeDhaka(announcement.expiresAt, locale)}</Badge>}
-                  </div>
-                </CardContent>
-              </Card>
+              <AppCard
+                key={String(announcement._id)}
+                icon={Megaphone}
+                title={locale === "bn" ? announcement.titleBn || announcement.title : announcement.titleEn || announcement.title}
+                action={<span className="text-xs text-white/80">{formatDateTimeDhaka(announcement.publishAt, locale)}</span>}
+              >
+                <p className="line-clamp-6 whitespace-pre-wrap text-sm text-slate-600">{preferred}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+                  <Badge tone="blue">{announcement.target.type}{announcement.target.ids?.length ? ` · ${announcement.target.ids.length}` : ""}</Badge>
+                  {announcement.sendSms && <Badge tone="amber">{t("status.SMS")}</Badge>}
+                  {announcement.expiresAt && <Badge tone="slate">{t("announcements.expiresAt")}: {formatDateTimeDhaka(announcement.expiresAt, locale)}</Badge>}
+                </div>
+              </AppCard>
             );
           })}
         </div>

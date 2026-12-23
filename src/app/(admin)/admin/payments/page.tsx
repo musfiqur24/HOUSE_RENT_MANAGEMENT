@@ -1,5 +1,8 @@
 export const dynamic = "force-dynamic";
-import { PageTitle, Card, CardContent, CardHeader, EmptyState, Badge } from "@/components/ui/primitives";
+import { PageTitle, Badge, EmptyState, Button } from "@/components/ui/primitives";
+import { AppCard } from "@/components/ui/app-card";
+import { ViewToggle, type ListView } from "@/components/ui/view-toggle";
+import { ClickableRow } from "@/components/ui/clickable-row";
 import { Modal } from "@/components/ui/modal";
 import { connectDB } from "@/lib/db";
 import { PaymentModel } from "@/modules/billing/model";
@@ -8,23 +11,33 @@ import { TenantProfileModel } from "@/modules/tenancies/model";
 import { ApartmentModel } from "@/modules/properties/model";
 import { getCurrentUser } from "@/lib/current-user";
 import { ownerFilter } from "@/lib/access";
-import { formatMoneyLocalized } from "@/lib/format";
+import { formatMoneyLocalized, formatDateLocalized } from "@/lib/format";
 import { RecordPaymentForm } from "@/modules/payments/components/record-payment-form";
-import { reversePaymentFormAction } from "@/modules/payments/actions";
+import { ReversePaymentDialog } from "@/modules/payments/components/reverse-payment-dialog";
 import { getPaymentSmsStatuses } from "@/modules/sms/service";
 import { SmsStatusBadge } from "@/modules/sms/components/sms-status-badge";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Banknote, ChevronRight } from "lucide-react";
+import { Banknote, CreditCard, Pencil } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export default async function PaymentsPage() {
+const PAYMENT_TONE: Record<string, "green" | "amber" | "red" | "slate"> = {
+  CONFIRMED: "green",
+  PENDING_CONFIRMATION: "amber",
+  REJECTED: "red",
+  REVERSED: "red",
+};
+
+export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  const query = await searchParams;
+  const view: ListView = query.view === "cards" ? "cards" : "table";
   await connectDB();
   const [payments, tenancies, t, statusT, locale] = await Promise.all([
     PaymentModel.find(ownerFilter(user)).sort({ createdAt: -1 }).limit(200).lean(),
-    listTenancies({ status: "ACTIVE" }, user),
+    listTenancies({}, user),
     getTranslations(),
     getTranslations("status"),
     getLocale(),
@@ -33,16 +46,54 @@ export default async function PaymentsPage() {
     TenantProfileModel.find({ _id: { $in: tenancies.map((tenancy: any) => tenancy.tenantProfileId) } }).select("fullName").lean(),
     ApartmentModel.find({ _id: { $in: tenancies.map((tenancy: any) => tenancy.apartmentId) } }).select("unitCode").lean(),
   ]);
+  const tenancyById = new Map(tenancies.map((tenancy: any) => [String(tenancy._id), tenancy]));
   const profileById = new Map(profiles.map((profile: any) => [String(profile._id), profile.fullName]));
   const unitById = new Map(apartments.map((apartment: any) => [String(apartment._id), apartment.unitCode]));
-  const labels = tenancies.map((tenancy: any) => ({
+  const activeTenancies = tenancies.filter((tenancy: any) => tenancy.status === "ACTIVE");
+  const labels = activeTenancies.map((tenancy: any) => ({
     id: String(tenancy._id),
     label: `${profileById.get(String(tenancy.tenantProfileId)) || "Tenant"} · ${unitById.get(String(tenancy.apartmentId)) || ""}`,
   }));
   const smsStatuses = await getPaymentSmsStatuses(payments.map((payment: any) => String(payment._id)));
-  const claims = payments.filter((payment: any) => payment.status === "PENDING_CONFIRMATION");
-  const confirmed = payments.filter((payment: any) => payment.status === "CONFIRMED");
   const money = (value: number) => formatMoneyLocalized(value, locale);
+
+  const tenantOf = (payment: any) => {
+    const tenancy: any = tenancyById.get(String(payment.tenancyId));
+    return tenancy ? profileById.get(String(tenancy.tenantProfileId)) || "" : "";
+  };
+  const unitOf = (payment: any) => {
+    const tenancy: any = tenancyById.get(String(payment.tenancyId));
+    return tenancy ? unitById.get(String(tenancy.apartmentId)) || "" : "";
+  };
+
+  const needle = (query.q || "").trim().toLowerCase();
+  const rows = payments.filter(
+    (payment: any) =>
+      !needle ||
+      `${tenantOf(payment)} ${unitOf(payment)} ${payment.receiptNo || ""} ${String(payment._id)} ${payment.reference || ""}`.toLowerCase().includes(needle)
+  );
+
+  const actionFor = (payment: any) =>
+    payment.status === "PENDING_CONFIRMATION" ? (
+      <Link href={`/admin/payments/${String(payment._id)}`} className="text-xs font-medium text-brand-700 hover:underline">
+        {t("payments.detail.approveTitle")}
+      </Link>
+    ) : payment.status === "CONFIRMED" ? (
+      <ReversePaymentDialog paymentId={String(payment._id)} receiptNo={payment.receiptNo} />
+    ) : (
+      <span className="text-xs text-ink-muted">—</span>
+    );
+
+  const editLink = (payment: any) => (
+    <Link
+      href={`/admin/payments/${String(payment._id)}`}
+      aria-label="Edit payment"
+      title="Edit payment"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-surface text-slate-700 hover:bg-slate-50"
+    >
+      <Pencil className="h-3.5 w-3.5" />
+    </Link>
+  );
 
   return (
     <>
@@ -50,7 +101,7 @@ export default async function PaymentsPage() {
         title={t("payments.title")}
         subtitle={t("payments.subtitle")}
         action={
-          tenancies.length === 0 ? undefined : (
+          activeTenancies.length === 0 ? undefined : (
             <Modal
               title={t("payments.recordTitle")}
               description={t("payments.recordDescription")}
@@ -62,63 +113,125 @@ export default async function PaymentsPage() {
         }
       />
 
-      <div className="space-y-6">
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("payments.claims")}</h2></CardHeader>
-          <CardContent>
-            {claims.length === 0 ? <EmptyState title={t("payments.noClaims")} /> : (
-              <div className="space-y-2">
-                {claims.map((payment: any) => (
-                  <Link
-                    key={String(payment._id)}
-                    href={`/admin/payments/${String(payment._id)}`}
-                    className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <p className="font-medium">{money(payment.amount)} · {String(payment.method).replace("_", " ")}</p>
-                      <p className="text-xs text-slate-500">{t("payments.detail.reference")}: {payment.reference || "—"} · {new Date(payment.paidAt).toLocaleString()}</p>
-                    </div>
-                    <span className="inline-flex items-center gap-1 text-sm font-medium text-brand-700">
-                      {t("payments.detail.approveTitle")} <ChevronRight className="h-4 w-4" />
-                    </span>
-                  </Link>
+      <AppCard
+        title="Recent payments"
+        icon={CreditCard}
+        action={
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500">{rows.length} entries</span>
+            <ViewToggle view={view} basePath="/admin/payments" params={{ q: query.q }} defaultView="table" />
+          </div>
+        }
+      >
+        <form method="get" className="mb-4 flex flex-wrap items-center gap-2">
+          {view === "cards" && <input type="hidden" name="view" value="cards" />}
+          <input
+            name="q"
+            defaultValue={query.q || ""}
+            placeholder="Tenant, unit, receipt no or payment id"
+            className="min-h-9 min-w-48 flex-1 rounded-lg border border-card-border bg-white px-2 text-sm"
+          />
+          <Button type="submit" variant="secondary" className="min-h-9 px-3 py-1.5 text-xs">Search</Button>
+          {needle && <Link href={`/admin/payments${view === "cards" ? "?view=cards" : ""}`} className="text-xs text-brand-700 hover:underline">Reset</Link>}
+        </form>
+
+        {rows.length === 0 ? (
+          <EmptyState title={t("payments.noPayments")} />
+        ) : (
+          <>
+            {view === "table" && (
+              <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[880px] text-left text-sm">
+              <thead className="text-[11px] uppercase tracking-wide text-ink-muted">
+                <tr className="border-b border-card-border">
+                  <th className="py-2 pr-3 font-medium">Tenant & unit</th>
+                  <th className="px-3 py-2 font-medium">Receipt / ID</th>
+                  <th className="px-3 py-2 font-medium">Date</th>
+                  <th className="px-3 py-2 font-medium">Method</th>
+                  <th className="px-3 py-2 font-medium">SMS</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 text-right font-medium">Amount</th>
+                  <th className="py-2 pl-3 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-card-border/70">
+                {rows.map((payment: any) => (
+                  <ClickableRow key={String(payment._id)} href={`/admin/payments/${String(payment._id)}`} className="align-middle">
+                    <td className="max-w-44 truncate py-2 pr-3 font-medium">
+                      {tenantOf(payment) || "Tenant"}
+                      <span className="ml-1 font-normal text-ink-muted">· {unitOf(payment) || "—"}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Link href={`/admin/payments/${String(payment._id)}`} className="whitespace-nowrap font-medium text-brand-800 hover:underline">
+                        {payment.receiptNo || `ID ${String(payment._id).slice(-6)}`}
+                      </Link>
+                      {payment.receiptNo && (
+                        <a href={`/api/payments/${payment._id}/receipt.pdf`} className="ml-2 text-xs text-brand-700 hover:underline">Receipt</a>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs text-ink-muted">{formatDateLocalized(payment.paidAt, locale)}</td>
+                    <td className="px-3 py-2 text-xs">{String(payment.method).replace("_", " ")}</td>
+                    <td className="px-3 py-2"><SmsStatusBadge status={smsStatuses.get(String(payment._id))} /></td>
+                    <td className="px-3 py-2"><Badge tone={PAYMENT_TONE[payment.status] || "slate"}>{statusT(payment.status as never)}</Badge></td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{money(payment.amount)}</td>
+                    <td className="py-2 pl-3 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        {editLink(payment)}
+                        {actionFor(payment)}
+                      </div>
+                    </td>
+                  </ClickableRow>
                 ))}
+              </tbody>
+            </table>
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("payments.recent")}</h2></CardHeader>
-          <CardContent>
-            {confirmed.length === 0 ? <EmptyState title={t("payments.noPayments")} /> : (
-              <div className="space-y-2">
-                {confirmed.slice(0, 30).map((payment: any) => (
-                  <div key={String(payment._id)} className="flex flex-col gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                    <span className="min-w-0">
-                      <Link href={`/admin/payments/${String(payment._id)}`} className="font-medium text-brand-800 hover:underline">
-                        {payment.receiptNo || String(payment._id).slice(-6)}
-                      </Link>
-                      <span className="ml-2 text-xs text-slate-500">{new Date(payment.paidAt).toLocaleDateString()} · {String(payment.method).replace("_", " ")}</span>
-                      {payment.receiptNo && <a href={`/api/payments/${payment._id}/receipt.pdf`} className="ml-2 text-xs text-brand-700 hover:underline">PDF</a>}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <SmsStatusBadge status={smsStatuses.get(String(payment._id))} />
-                      <Badge tone="green">{statusT("CONFIRMED")}</Badge>
-                      <span className="font-medium">{money(payment.amount)}</span>
-                      <form action={reversePaymentFormAction} className="flex items-center gap-2">
-                        <input type="hidden" name="paymentId" value={String(payment._id)} />
-                        <input name="reason" placeholder={t("payments.detail.reverseReason")} className="w-32 rounded-lg border border-slate-200 px-2 py-1 text-xs" />
-                        <button className="text-xs font-medium text-red-700 hover:underline">{t("payments.detail.reverse")}</button>
-                      </form>
+            <div className={cn("grid gap-4 sm:grid-cols-2 xl:grid-cols-3", view === "table" && "md:hidden")}>
+            {rows.map((payment: any) => (
+              <AppCard
+                key={String(payment._id)}
+                icon={CreditCard}
+                title={
+                  <Link href={`/admin/payments/${String(payment._id)}`} className="block min-w-0 hover:underline">
+                    <span className="block truncate">{tenantOf(payment) || "Tenant"}</span>
+                    <span className="block truncate text-xs font-normal text-ink-muted">Unit {unitOf(payment) || "—"}</span>
+                  </Link>
+                }
+                action={<Badge tone={PAYMENT_TONE[payment.status] || "slate"}>{statusT(payment.status as never)}</Badge>}
+                footer={
+                  <div className="flex items-center justify-between gap-2">
+                    <SmsStatusBadge status={smsStatuses.get(String(payment._id))} />
+                    <div className="flex items-center gap-2">
+                      {editLink(payment)}
+                      {actionFor(payment)}
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                }
+              >
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Receipt</span>
+                    <span className="truncate font-mono text-xs">{payment.receiptNo || `ID ${String(payment._id).slice(-6)}`}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Date</span>
+                    <span>{formatDateLocalized(payment.paidAt, locale)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Method</span>
+                    <span>{String(payment.method).replace("_", " ")}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-card-border pt-2">
+                    <span className="text-ink-muted">Amount</span>
+                    <span className={cn("font-semibold tabular-nums")}>{money(payment.amount)}</span>
+                  </div>
+                </div>
+              </AppCard>
+            ))}
+            </div>
+          </>
+        )}
+      </AppCard>
     </>
   );
 }

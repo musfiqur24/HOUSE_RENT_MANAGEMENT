@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { updateSettingsAction } from "@/modules/settings/actions";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 type SettingsFormProps = {
   values: {
@@ -71,11 +72,13 @@ export function SettingsForm({ values }: SettingsFormProps) {
         <p className="text-xs text-slate-500">Placeholders: {"{{tenantName}}"}, {"{{unit}}"}, {"{{amountDue}}"}, {"{{dueDate}}"}, {"{{month}}"}</p>
       </section>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
-        <Button type="submit" disabled={pending}>{pending ? "Saving..." : "Save settings"}</Button>
-        {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-        {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      </div>
+      <FormActions className="justify-between">
+        <div className="min-w-0">
+          {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
+          {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+        </div>
+        <Button type="submit" loading={pending}>Save settings</Button>
+      </FormActions>
     </form>
   );
 }

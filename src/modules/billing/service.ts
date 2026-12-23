@@ -25,6 +25,18 @@ function rentForPeriod(tenancy: any, period: string) {
   return rent;
 }
 
+/** Charge template effective for a billing period (supports scheduled charge changes). */
+function chargesForPeriod(tenancy: any, period: string) {
+  const [y, m] = period.split("-").map(Number);
+  const periodStart = new Date(Date.UTC(y, m - 1, 1));
+  const history = (tenancy.chargeHistory || []).slice().sort((a: any, b: any) => new Date(a.effectiveFrom).getTime() - new Date(b.effectiveFrom).getTime());
+  let charges = tenancy.chargeTemplate || [];
+  for (const entry of history) {
+    if (new Date(entry.effectiveFrom) <= periodStart && entry.charges?.length) charges = entry.charges;
+  }
+  return charges;
+}
+
 /** Generates a draft invoice for a tenancy/month. Idempotent on (tenancyId, period). */
 export async function generateInvoice(input: { tenancyId: string; period?: string; actorId?: string; variableAmounts?: Record<string, number>; viewer?: Viewer }) {
   await connectDB();
@@ -37,7 +49,7 @@ export async function generateInvoice(input: { tenancyId: string; period?: strin
   if (existing) return { invoice: existing, created: false };
 
   const lines: InvoiceLine[] = [{ name: "Rent", amount: rentForPeriod(tenancy, period), type: "FIXED" }];
-  for (const c of tenancy.chargeTemplate || []) {
+  for (const c of chargesForPeriod(tenancy, period)) {
     if (c.type === "VARIABLE") {
       const amt = input.variableAmounts?.[c.name];
       lines.push({ name: c.name, amount: amt !== undefined ? toMinor(amt) : 0, type: "VARIABLE" });
@@ -182,4 +194,51 @@ export async function applyAdjustment(actorId: string, invoiceId: string, amount
   await invoice.save();
   await writeAudit({ actorId, action: "invoice.adjustment", entityType: "Invoice", entityId: invoiceId, before, after: { adjustments: amountMinor, note } });
   return invoice;
+}
+
+/**
+ * Voids an invoice. Nothing is erased: an issued invoice gets a balancing
+ * REVERSAL ledger entry so the books stay correct. Invoices with payments
+ * applied cannot be voided until those payments are reversed.
+ */
+export async function voidInvoice(actorId: string, invoiceId: string, viewer?: Viewer) {
+  await connectDB();
+  const pre: any = await InvoiceModel.findById(invoiceId).lean();
+  if (!pre) throw new AppError("Invoice not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, pre.ownerId);
+
+  return runInTransaction(async (session) => {
+    const invoice: any = await InvoiceModel.findOne({ _id: invoiceId, status: { $nin: ["VOID", "PAID"] } }).session(session ?? null);
+    if (!invoice) throw new AppError("Invoice not found or already void", 404, "NOT_FOUND");
+    if (invoice.paidAmount > 0) throw new AppError("This invoice has payments applied. Reverse them first.", 409, "HAS_PAYMENTS");
+    if (invoice.status !== "DRAFT") {
+      await postLedgerEntry(
+        {
+          ownerId: invoice.ownerId ? String(invoice.ownerId) : undefined,
+          tenancyId: String(invoice.tenancyId),
+          type: "REVERSAL",
+          credit: invoice.total,
+          refType: "Invoice",
+          refId: String(invoice._id),
+          note: `Void invoice ${invoice.period}`,
+          createdBy: actorId,
+          idempotencyKey: `VOID:${String(invoice._id)}`,
+        },
+        session
+      );
+    }
+    const before = { status: invoice.status };
+    invoice.status = "VOID";
+    await invoice.save(session ? { session } : {});
+    await writeAudit({
+      ownerId: invoice.ownerId ? String(invoice.ownerId) : undefined,
+      actorId,
+      action: "invoice.void",
+      entityType: "Invoice",
+      entityId: String(invoice._id),
+      before,
+      after: { status: "VOID" },
+    });
+    return invoice;
+  }, { lockKey: String(pre.tenancyId) });
 }

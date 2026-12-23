@@ -19,6 +19,11 @@ export function safeId(v: unknown) {
   return typeof v === "string" ? v : (v as { toString(): string })?.toString?.() ?? "";
 }
 
+/** True for a 24-hex Mongo ObjectId string. Guards queries against CastError on bad URL params or stale refs. */
+export function isObjectId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-fA-F]{24}$/.test(value);
+}
+
 export function randomPassword(length = 12) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
   const bytes = crypto.getRandomValues(new Uint8Array(length));

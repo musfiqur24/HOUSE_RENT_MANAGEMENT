@@ -3,10 +3,10 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import { createAnnouncementAction } from "@/modules/notifications/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 export function CreateAnnouncementForm() {
   const t = useTranslations("announcements");
-  const common = useTranslations("common");
   const [state, action, pending] = useActionState(createAnnouncementAction, null as any);
   return (
     <form action={action} className="space-y-3">
@@ -54,7 +54,9 @@ export function CreateAnnouncementForm() {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sendSms" value="yes" /> {t("sendSms")}</label>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" disabled={pending}>{pending ? common("loading") : t("publish")}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>{t("publish")}</Button>
+      </FormActions>
     </form>
   );
 }

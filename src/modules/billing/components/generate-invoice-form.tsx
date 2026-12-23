@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import { generateInvoiceAction } from "@/modules/billing/actions";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 export function GenerateInvoiceForm({ tenancies }: { tenancies: { id: string; label: string }[] }) {
   const [state, action, pending] = useActionState(generateInvoiceAction, null as any);
@@ -20,7 +21,9 @@ export function GenerateInvoiceForm({ tenancies }: { tenancies: { id: string; la
       </div>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" disabled={pending}>{pending ? "Generating..." : "Generate draft"}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>Generate draft</Button>
+      </FormActions>
     </form>
   );
 }

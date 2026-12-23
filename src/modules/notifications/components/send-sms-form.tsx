@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import { sendSmsAction } from "@/modules/notifications/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 export function SendSmsForm() {
   const [state, action, pending] = useActionState(sendSmsAction, null as any);
@@ -33,7 +34,9 @@ export function SendSmsForm() {
       </div>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" disabled={pending}>{pending ? "Sending..." : "Send SMS"}</Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>Send SMS</Button>
+      </FormActions>
     </form>
   );
 }

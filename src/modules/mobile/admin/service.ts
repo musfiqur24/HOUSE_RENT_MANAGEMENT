@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { AppError } from "@/lib/errors";
 import { ownerFilter } from "@/lib/access";
 import { connectDB } from "@/lib/db";
+import { isObjectId } from "@/lib/utils";
 import { toMinor } from "@/lib/money";
 import { getSettings } from "@/modules/settings/service";
 import { PaymentModel, InvoiceModel } from "@/modules/billing/model";
@@ -290,17 +291,25 @@ export async function listAdminMobileApartments(viewer: MobileViewer, query: unk
 }
 
 export async function getAdminMobileApartment(viewer: MobileViewer, id: string) {
+  if (!isObjectId(id)) throw new AppError("Apartment not found", 404, "NOT_FOUND");
   const apartment: any = await ApartmentModel.findOne({ _id: id, ...ownerFilter(viewer) }).lean();
   if (!apartment) throw new AppError("Apartment not found", 404, "NOT_FOUND");
   const [building, floor, tenancies] = await Promise.all([
-    BuildingModel.findById(apartment.buildingId).lean(),
-    FloorModel.findById(apartment.floorId).lean(),
+    isObjectId(String(apartment.buildingId)) ? BuildingModel.findById(apartment.buildingId).lean() : null,
+    isObjectId(String(apartment.floorId)) ? FloorModel.findById(apartment.floorId).lean() : null,
     TenancyModel.find({ apartmentId: apartment._id }).sort({ startDate: -1 }).lean(),
   ]);
   const profiles = await TenantProfileModel.find({ _id: { $in: tenancies.map((tenancy: any) => tenancy.tenantProfileId) } }).select("fullName phone").lean();
   const profileById = new Map(profiles.map((profile: any) => [String(profile._id), profile]));
   const focus: any = tenancies.find((tenancy: any) => tenancy.status === "ACTIVE") || tenancies[0];
-  const statement = focus ? await getTenancyStatement(String(focus._id), viewer) : null;
+  let statement: Awaited<ReturnType<typeof getTenancyStatement>> | null = null;
+  if (focus) {
+    try {
+      statement = await getTenancyStatement(String(focus._id), viewer);
+    } catch (error) {
+      console.error("[mobile] apartment statement failed for tenancy", String(focus._id), error);
+    }
+  }
   return {
     id,
     unitCode: apartment.unitCode,

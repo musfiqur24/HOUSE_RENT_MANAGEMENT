@@ -1,24 +1,47 @@
 ﻿"use client";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { createFloorAction } from "@/modules/properties/actions";
-import { Button, Input, Label } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
+import { useToast } from "@/components/ui/toast";
 
-export function CreateFloorForm({ buildingId }: { buildingId: string }) {
-  const [state, action, pending] = useActionState(createFloorAction, null as any);
+export function CreateFloorForm({ buildingId, onSuccess }: { buildingId: string; onSuccess?: () => void }) {
+  const [state, action, pending] = useActionState(createFloorAction, null);
+  const toast = useToast();
+  const handledState = useRef<any>(null);
+
+  useEffect(() => {
+    if (state === handledState.current) return;
+    handledState.current = state;
+    if (!state) return;
+    if (state.ok) {
+      toast.success(state.message || "Floor created");
+      onSuccess?.();
+    } else {
+      toast.error(state.error || "Could not create the floor");
+    }
+  }, [state, toast, onSuccess]);
+
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-[1fr_120px_auto] sm:items-end">
+    <form action={action} className="space-y-3">
       <input type="hidden" name="buildingId" value={buildingId} />
       <div>
         <Label htmlFor="label">Floor label</Label>
         <Input id="label" name="label" placeholder="e.g. Ground / 1st / 2nd" required />
       </div>
-      <div>
-        <Label htmlFor="order">Order</Label>
-        <Input id="order" name="order" type="number" defaultValue={0} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="order">Order</Label>
+          <NumberInput id="order" name="order" defaultValue={0} />
+        </div>
+        <div>
+          <Label htmlFor="apartmentCount">Maximum apartments</Label>
+          <NumberInput id="apartmentCount" name="apartmentCount" min={0} max={500} defaultValue={4} />
+        </div>
       </div>
-      <Button type="submit" disabled={pending}>{pending ? "Adding..." : "Add floor"}</Button>
-      {state && !state.ok && <p className="text-sm text-red-600 sm:col-span-3">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700 sm:col-span-3">{state.message}</p>}
+      <FormActions>
+        <Button type="submit" loading={pending}>Add floor</Button>
+      </FormActions>
     </form>
   );
 }

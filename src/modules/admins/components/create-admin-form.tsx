@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { createAdminAction } from "@/modules/admins/actions";
 import { Button, Input, Label } from "@/components/ui/primitives";
+import { FormActions } from "@/components/ui/form-actions";
 
 export function CreateAdminForm() {
   const [state, action, pending] = useActionState(createAdminAction, null);
@@ -32,9 +33,9 @@ export function CreateAdminForm() {
       </div>
       {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Creating..." : "Create admin"}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={pending}>Create admin</Button>
+      </FormActions>
     </form>
   );
 }
