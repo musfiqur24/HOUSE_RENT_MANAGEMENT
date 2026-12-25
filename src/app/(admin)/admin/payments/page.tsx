@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { PageTitle, Badge, EmptyState, Button } from "@/components/ui/primitives";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { AppCard } from "@/components/ui/app-card";
 import { ViewToggle, type ListView } from "@/components/ui/view-toggle";
 import { ClickableRow } from "@/components/ui/clickable-row";
@@ -29,7 +30,7 @@ const PAYMENT_TONE: Record<string, "green" | "amber" | "red" | "slate"> = {
   REVERSED: "red",
 };
 
-export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; view?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const query = await searchParams;
@@ -67,10 +68,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   };
 
   const needle = (query.q || "").trim().toLowerCase();
+  const statusFilter = query.status || "";
+  const pendingCount = payments.filter((payment: any) => payment.status === "PENDING_CONFIRMATION").length;
   const rows = payments.filter(
     (payment: any) =>
-      !needle ||
-      `${tenantOf(payment)} ${unitOf(payment)} ${payment.receiptNo || ""} ${String(payment._id)} ${payment.reference || ""}`.toLowerCase().includes(needle)
+      (!needle ||
+        `${tenantOf(payment)} ${unitOf(payment)} ${payment.receiptNo || ""} ${String(payment._id)} ${payment.reference || ""}`.toLowerCase().includes(needle)) &&
+      (!statusFilter || payment.status === statusFilter)
   );
 
   const actionFor = (payment: any) =>
@@ -118,8 +122,11 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         icon={CreditCard}
         action={
           <div className="flex items-center gap-3">
+            <Link href="/admin/payments?status=PENDING_CONFIRMATION" className="text-xs font-medium text-brand-700 hover:underline">
+              {t("payments.pendingReview")} ({pendingCount})
+            </Link>
             <span className="text-xs text-slate-500">{rows.length} entries</span>
-            <ViewToggle view={view} basePath="/admin/payments" params={{ q: query.q }} defaultView="table" />
+            <ViewToggle view={view} basePath="/admin/payments" params={{ q: query.q, status: query.status }} defaultView="table" />
           </div>
         }
       >
@@ -131,6 +138,12 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             placeholder="Tenant, unit, receipt no or payment id"
             className="min-h-9 min-w-48 flex-1 rounded-lg border border-card-border bg-white px-2 text-sm"
           />
+          <AutoSubmitSelect name="status" defaultValue={statusFilter}>
+            <option value="">{t("payments.allStatuses")}</option>
+            {["PENDING_CONFIRMATION", "CONFIRMED", "REJECTED", "REVERSED"].map((value) => (
+              <option key={value} value={value}>{statusT(value as never)}</option>
+            ))}
+          </AutoSubmitSelect>
           <Button type="submit" variant="secondary" className="min-h-9 px-3 py-1.5 text-xs">Search</Button>
           {needle && <Link href={`/admin/payments${view === "cards" ? "?view=cards" : ""}`} className="text-xs text-brand-700 hover:underline">Reset</Link>}
         </form>
@@ -158,7 +171,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                 {rows.map((payment: any) => (
                   <ClickableRow key={String(payment._id)} href={`/admin/payments/${String(payment._id)}`} className="align-middle">
                     <td className="max-w-44 truncate py-2 pr-3 font-medium">
-                      {tenantOf(payment) || "Tenant"}
+                      <Link href={`/admin/tenants/${String(payment.tenancyId)}`} className="hover:text-brand-700 hover:underline">{tenantOf(payment) || "Tenant"}</Link>
                       <span className="ml-1 font-normal text-ink-muted">· {unitOf(payment) || "—"}</span>
                     </td>
                     <td className="px-3 py-2">
@@ -192,10 +205,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                 key={String(payment._id)}
                 icon={CreditCard}
                 title={
-                  <Link href={`/admin/payments/${String(payment._id)}`} className="block min-w-0 hover:underline">
-                    <span className="block truncate">{tenantOf(payment) || "Tenant"}</span>
+                  <>
+                    <Link href={`/admin/tenants/${String(payment.tenancyId)}`} className="block truncate hover:text-brand-700 hover:underline">{tenantOf(payment) || "Tenant"}</Link>
                     <span className="block truncate text-xs font-normal text-ink-muted">Unit {unitOf(payment) || "—"}</span>
-                  </Link>
+                  </>
                 }
                 action={<Badge tone={PAYMENT_TONE[payment.status] || "slate"}>{statusT(payment.status as never)}</Badge>}
                 footer={
@@ -211,7 +224,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                 <div className="space-y-1.5 text-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-ink-muted">Receipt</span>
-                    <span className="truncate font-mono text-xs">{payment.receiptNo || `ID ${String(payment._id).slice(-6)}`}</span>
+                    <span className="truncate font-mono text-xs"><Link href={`/admin/payments/${String(payment._id)}`} className="text-brand-800 hover:underline">{payment.receiptNo || `ID ${String(payment._id).slice(-6)}`}</Link></span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-ink-muted">Date</span>

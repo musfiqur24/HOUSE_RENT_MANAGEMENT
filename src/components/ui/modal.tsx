@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
@@ -15,6 +15,13 @@ const SIZES: Record<ModalSize, string> = {
   xl: "max-w-4xl",
   form: "max-w-[480px]",
 };
+
+const ModalCloseContext = createContext<(() => void) | null>(null);
+
+/** Close function of the enclosing Modal, or null when used outside one. */
+export function useModalClose() {
+  return useContext(ModalCloseContext);
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -127,6 +134,7 @@ export function Modal({
   );
 
   return (
+    <ModalCloseContext.Provider value={close}>
     <>
       {trigger !== undefined && triggerButton}
       {open &&
@@ -194,5 +202,6 @@ export function Modal({
           document.body
         )}
     </>
+    </ModalCloseContext.Provider>
   );
 }

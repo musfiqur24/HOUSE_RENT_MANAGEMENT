@@ -4,9 +4,11 @@ import { useActionState, useEffect, useRef } from "react";
 import { createAdminAction } from "@/modules/admins/actions";
 import { Button, Input, Label } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useActionToast } from "@/components/ui/toast";
 
 export function CreateAdminForm() {
   const [state, action, pending] = useActionState(createAdminAction, null);
+  useActionToast(state);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -31,8 +33,8 @@ export function CreateAdminForm() {
         <Label htmlFor="admin-password">Temporary password</Label>
         <Input id="admin-password" name="password" type="password" required minLength={8} placeholder="At least 8 characters" />
       </div>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      
+      
       <FormActions>
         <Button type="submit" loading={pending}>Create admin</Button>
       </FormActions>

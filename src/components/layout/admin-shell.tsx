@@ -20,6 +20,7 @@ import {
   Settings,
   ShieldCheck,
   Users,
+  Wrench,
 } from "lucide-react";
 import { logoutAction } from "@/modules/auth/actions";
 import { ProfileMenu, type ProfileUser } from "@/components/layout/profile-menu";
@@ -34,6 +35,7 @@ const nav = [
   { href: "/admin/tenants", labelKey: "nav.tenants", icon: Users, roles: ["ADMIN", "SUPER_ADMIN"] },
   { href: "/admin/billing", labelKey: "nav.billing", icon: Receipt, roles: ["ADMIN", "SUPER_ADMIN"] },
   { href: "/admin/payments", labelKey: "nav.payments", icon: CreditCard, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { href: "/admin/maintenance", labelKey: "nav.maintenance", icon: Wrench, roles: ["ADMIN", "SUPER_ADMIN"] },
   { href: "/admin/reports", labelKey: "nav.reports", icon: BarChart3, roles: ["ADMIN", "SUPER_ADMIN"] },
   { href: "/admin/announcements", labelKey: "nav.announcements", icon: Megaphone, roles: ["ADMIN", "SUPER_ADMIN"] },
   { href: "/admin/sms", labelKey: "nav.sms", icon: MessageSquare, roles: ["SUPER_ADMIN"] },

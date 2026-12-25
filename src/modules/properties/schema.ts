@@ -38,10 +38,6 @@ export const apartmentUpdateSchema = z.object({
   kitchens: z.coerce.number().int().min(0).default(0),
 });
 
-export const apartmentAccessSchema = z.object({
-  password: z.string().min(8, "Password must be at least 8 characters").max(72),
-});
-
 export const bulkGenerateSchema = z.object({
   buildingId: z.string().min(1),
   floorId: z.string().min(1),

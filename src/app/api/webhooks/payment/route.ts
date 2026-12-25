@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { connectDB } from "@/lib/db";
 import { PaymentModel } from "@/modules/billing/model";
 import { recordPayment } from "@/modules/payments/service";
+import { isMockGatewayDisabledInProduction } from "@/integrations/payment";
 
 function safeEqualHex(a: string, b: string) {
   try {
@@ -21,6 +22,9 @@ function safeEqualHex(a: string, b: string) {
  * duplicate/concurrent deliveries idempotent at the database level.
  */
 export async function POST(request: NextRequest) {
+  if (isMockGatewayDisabledInProduction()) {
+    return NextResponse.json({ error: "Online payments are not available" }, { status: 503 });
+  }
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
   if (!secret || (process.env.NODE_ENV === "production" && secret === "dev-webhook-secret")) {
     return NextResponse.json({ error: "Payment webhook secret is not configured" }, { status: 503 });
@@ -61,6 +65,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     // Concurrent duplicate webhook: the unique index rejected the second row.
     if ((error as { code?: number })?.code === 11000) {
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
+    if ((error as { code?: string })?.code === "DUPLICATE_TRANSACTION") {
       return NextResponse.json({ ok: true, duplicate: true });
     }
     console.error("[payment-webhook] failed to record payment", error);

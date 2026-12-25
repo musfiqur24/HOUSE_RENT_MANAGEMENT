@@ -2,18 +2,22 @@ import type { ClientSession } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { assertOwner, type Viewer } from "@/lib/access";
-import { hashPassword } from "@/lib/password";
+import { setUserPassword } from "@/modules/auth/service";
+import { decryptSecret } from "@/lib/secrets";
+import { revokeAllMobileRefreshTokens } from "@/modules/mobile-auth/service";
 import { monthKey, randomPassword } from "@/lib/utils";
 import { toMinor } from "@/lib/money";
 import { runInTransaction } from "@/lib/transaction";
 import { UserModel } from "@/modules/auth/model";
 import { ApartmentModel } from "@/modules/properties/model";
-import { InvoiceModel } from "@/modules/billing/model";
+import { InvoiceModel, PaymentModel } from "@/modules/billing/model";
+import { chargesForPeriod, generateMissingInvoicesForTenancy, rentForPeriod } from "@/modules/billing/service";
+import { getTenancyStatement } from "@/modules/payments/service";
 import { writeAudit } from "@/modules/audit/service";
 import { notifyAdmins } from "@/modules/notifications/service";
 import * as repo from "./repository";
 import { TenancyModel, TenantProfileModel } from "./model";
-import { assignTenancySchema, endTenancySchema, updateChargesSchema, updateLeaseSchema } from "./schema";
+import { assignTenancySchema, endTenancySchema, updateChargesSchema, updateLeaseSchema, updateTenantProfileSchema } from "./schema";
 
 /** Accepts the structured form (selected charge types) or the legacy "Name:Amount,..." string. */
 function parseCharges(raw?: unknown) {
@@ -64,6 +68,25 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
   const ownerId: string | undefined = (apartment as any).ownerId ? String((apartment as any).ownerId) : viewer?.sub;
   const active = await repo.getActiveTenancyForApartment(data.apartmentId);
   if (active) throw new AppError("Apartment already has an active tenancy", 409, "ALREADY_OCCUPIED");
+  // One rent per apartment per month: the requested months must not overlap any
+  // previous (ended) tenancy of this apartment, even when backdated.
+  const requestedStartMonth = monthKey(new Date(data.startDate));
+  const requestedEndMonth = data.leaseEndDate ? monthKey(new Date(data.leaseEndDate)) : "9999-12";
+  const previousTenancies = await TenancyModel.find({ apartmentId: data.apartmentId, status: "ENDED" })
+    .select("startDate endDate leaseEndDate")
+    .lean();
+  const overlapsPrevious = previousTenancies.some((previous: any) => {
+    const previousStartMonth = monthKey(new Date(previous.startDate));
+    const previousEndMonth = monthKey(new Date(previous.endDate ?? previous.leaseEndDate ?? previous.startDate));
+    return requestedStartMonth <= previousEndMonth && previousStartMonth <= requestedEndMonth;
+  });
+  if (overlapsPrevious) {
+    throw new AppError(
+      "This apartment was already rented in the selected month. Choose a start date after the previous tenancy ended.",
+      409,
+      "ALREADY_RENTED_THIS_MONTH"
+    );
+  }
   // Charges configured on the apartment carry over to the tenancy; House Rent becomes the rent.
   const apartmentCharges: any[] = (apartment as any).chargeTemplate || [];
   const houseRent =
@@ -72,7 +95,6 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
   const extraCharges = apartmentCharges.filter((charge) => charge.key !== "HOUSE_RENT");
 
   const generatedPassword = randomPassword(12);
-  const passwordHash = await hashPassword(generatedPassword);
 
   return runInTransaction(async (session: ClientSession | undefined) => {
     let profileQuery = TenantProfileModel.findOne({ phone: data.phone.trim() });
@@ -105,26 +127,30 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
     let user = await userQuery;
     if (user) {
       // Returning tenant: rotate credentials and bump tokenVersion to invalidate all old sessions.
-      user.passwordHash = passwordHash;
+      await setUserPassword(user, generatedPassword);
       user.mustChangePassword = true;
       user.isActive = true;
       user.tokenVersion = (user.tokenVersion ?? 0) + 1;
       user.tenantProfileId = profile._id as any;
       await user.save({ session });
     } else {
-      const created = await UserModel.create([{
+      const newUser = new UserModel({
         role: "TENANT",
         name: data.fullName,
         phone: data.phone.trim(),
         email: data.email || undefined,
-        passwordHash,
         mustChangePassword: true,
         isActive: true,
         tokenVersion: 0,
         tenantProfileId: profile._id,
-      }], { session });
-      user = created[0];
+      });
+      await setUserPassword(newUser, generatedPassword);
+      await newUser.save({ session });
+      user = newUser;
     }
+
+    const uploadedAt = new Date();
+    const documents = (data.documents ?? (data.document ? [data.document] : [])).map((doc) => ({ ...doc, uploadedAt }));
 
     let createdTenancies: any;
     try {
@@ -142,7 +168,8 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
         chargeTemplate: apartmentCharges.length ? extraCharges : parseCharges(data.charges),
         billingDay: data.billingDay,
         dueDay: data.dueDay,
-        document: data.document ? { ...data.document, uploadedAt: new Date() } : undefined,
+        documents,
+        document: documents[0],
       }], { session });
     } catch (error: any) {
       if (error?.code === 11000) {
@@ -166,6 +193,11 @@ export async function assignTenancy(actorId: string, input: unknown, viewer?: Vi
 
     return { tenancyId: String(tenancy._id), userPhone: data.phone.trim(), generatedPassword };
   }).then(async (result) => {
+    try {
+      await generateMissingInvoicesForTenancy(result.tenancyId);
+    } catch (error) {
+      console.error("[tenancy] missing-invoice backfill failed", error);
+    }
     await notifyAdmins({
       ownerId,
       type: "TENANCY_ASSIGNED",
@@ -206,12 +238,6 @@ export async function endTenancy(actorId: string, input: unknown, viewer?: Viewe
 
     await repo.setApartmentStatus(String(tenancy.apartmentId), "VACANT", session);
     await repo.setUserActiveTenancy(String(tenancy.userId), null, false, session);
-    // Rotate the apartment access password so the departing tenant's credentials stop working.
-    await ApartmentModel.updateOne(
-      { _id: tenancy.apartmentId },
-      { $set: { accessPasswordHash: await hashPassword(randomPassword(16)), accessUpdatedAt: new Date() } },
-      session ? { session } : {}
-    );
     await writeAudit({ ownerId, actorId, action: "tenancy.end", entityType: "Tenancy", entityId: String(tenancy._id), before, after: tenancy.toObject() }, session);
     return { tenancyId: String(tenancy._id), userId: String(tenancy.userId) };
   }).then(async (result) => {
@@ -323,4 +349,215 @@ export async function updateCharges(actorId: string, input: unknown, viewer?: Vi
     after: { effectiveMonth: data.effectiveMonth, charges: charges.map((charge) => ({ name: charge.name, amount: charge.amount })) },
   });
   return { tenancyId: String(tenancy._id), effectiveMonth: data.effectiveMonth };
+}
+
+/** Updates only the tenant's personal details (profile + login identity), never rent or charges. */
+export async function updateTenantProfile(actorId: string, input: unknown, viewer?: Viewer) {
+  const data = updateTenantProfileSchema.parse(input);
+  await connectDB();
+  const tenancy = await TenancyModel.findById(data.tenancyId);
+  if (!tenancy) throw new AppError("Tenancy not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, tenancy.ownerId);
+  const ownerId = tenancy.ownerId ? String(tenancy.ownerId) : viewer?.sub;
+  const phone = data.phone.trim();
+
+  // Phone is the login ID: it must stay unique across users and tenant profiles.
+  const userClash = await UserModel.findOne({ phone, _id: { $ne: tenancy.userId } }).select("_id").lean();
+  if (userClash) throw new AppError("Another user already uses this phone number", 409, "PHONE_IN_USE");
+
+  let profile = tenancy.tenantProfileId ? await TenantProfileModel.findById(tenancy.tenantProfileId) : null;
+  if (profile) {
+    const profileClash = await TenantProfileModel.findOne({ phone, _id: { $ne: profile._id } }).select("_id").lean();
+    if (profileClash) throw new AppError("Another tenant profile already uses this phone number", 409, "PHONE_IN_USE");
+  }
+
+  const profileData = {
+    ownerId: tenancy.ownerId,
+    fullName: data.fullName,
+    phone,
+    email: data.email || undefined,
+    nationalId: data.nationalId || undefined,
+    address: data.address || undefined,
+    occupation: data.occupation || undefined,
+    familyMembers: data.familyMembers,
+    emergencyContact: {
+      name: data.emergencyName || undefined,
+      phone: data.emergencyPhone || undefined,
+      relation: data.emergencyRelation || undefined,
+    },
+    notes: data.notes || undefined,
+  };
+
+  if (!profile) {
+    profile = await TenantProfileModel.create(profileData);
+    tenancy.tenantProfileId = profile._id;
+    await tenancy.save();
+  } else {
+    Object.assign(profile, profileData);
+    await profile.save();
+  }
+
+  const tenantUser = tenancy.userId ? await UserModel.findById(tenancy.userId) : null;
+  if (tenantUser) {
+    const phoneChanged = tenantUser.phone !== phone;
+    tenantUser.name = data.fullName;
+    tenantUser.phone = phone;
+    tenantUser.email = data.email || undefined;
+    // A changed login ID must end existing sessions so the tenant signs in with the new number.
+    if (phoneChanged) tenantUser.tokenVersion = (tenantUser.tokenVersion ?? 0) + 1;
+    await tenantUser.save();
+  }
+
+  await writeAudit({
+    ownerId,
+    actorId,
+    action: "tenant_profile.update",
+    entityType: "TenantProfile",
+    entityId: String(profile._id),
+    after: { tenancyId: String(tenancy._id), fullName: data.fullName, phone },
+  });
+  return { tenancyId: String(tenancy._id), tenantProfileId: String(profile._id) };
+}
+
+/** Activates/deactivates a tenant login without touching the tenancy or its history. */
+export async function setTenantAccess(actorId: string, tenancyId: string, active: boolean, viewer?: Viewer) {
+  await connectDB();
+  const tenancy: any = await TenancyModel.findById(tenancyId).lean();
+  if (!tenancy) throw new AppError("Tenant not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, tenancy.ownerId);
+  const ownerId = tenancy.ownerId ? String(tenancy.ownerId) : viewer?.sub;
+
+  return runInTransaction(async (session) => {
+    const user: any = await UserModel.findById(tenancy.userId).session(session ?? null);
+    if (!user) throw new AppError("Tenant user not found", 404, "NOT_FOUND");
+    user.isActive = active;
+    if (!active) {
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+      await revokeAllMobileRefreshTokens(String(user._id), session);
+    }
+    await user.save({ session });
+    await writeAudit(
+      { ownerId, actorId, action: active ? "tenant.activate" : "tenant.deactivate", entityType: "User", entityId: String(user._id), after: { isActive: active, tenancyId } },
+      session
+    );
+    return { userId: String(user._id), isActive: active };
+  }, { lockKey: tenancyId });
+}
+
+/** Admin reset: new temporary password (visible copy updated), forces change, kills old sessions. Never returns the password. */
+export async function resetTenantPassword(actorId: string, tenancyId: string, viewer?: Viewer) {
+  await connectDB();
+  const tenancy: any = await TenancyModel.findById(tenancyId).lean();
+  if (!tenancy) throw new AppError("Tenant not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, tenancy.ownerId);
+  const ownerId = tenancy.ownerId ? String(tenancy.ownerId) : viewer?.sub;
+  const temporaryPassword = randomPassword(12);
+
+  return runInTransaction(async (session) => {
+    const user: any = await UserModel.findById(tenancy.userId).session(session ?? null);
+    if (!user) throw new AppError("Tenant user not found", 404, "NOT_FOUND");
+    await setUserPassword(user, temporaryPassword);
+    user.mustChangePassword = true;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    await revokeAllMobileRefreshTokens(String(user._id), session);
+    await user.save({ session });
+    await writeAudit(
+      { ownerId, actorId, action: "tenant_password.reset", entityType: "User", entityId: String(user._id), after: { tenancyId } },
+      session
+    );
+    return { userId: String(user._id) };
+  }, { lockKey: tenancyId });
+}
+
+/** Decrypts the tenant's current password for an authorized admin. Audited; the password is never logged. */
+export async function revealTenantPassword(
+  actorId: string,
+  tenancyId: string,
+  intent: "view" | "copy",
+  viewer?: Viewer
+): Promise<{ available: boolean; password?: string }> {
+  await connectDB();
+  if (viewer?.role === "TENANT") throw new AppError("Forbidden", 403, "FORBIDDEN");
+  const tenancy: any = await TenancyModel.findById(tenancyId).lean();
+  if (!tenancy) throw new AppError("Tenant not found", 404, "NOT_FOUND");
+  if (viewer) assertOwner(viewer, tenancy.ownerId);
+  const user: any = await UserModel.findById(tenancy.userId).select("passwordEncrypted").lean();
+  if (!user) throw new AppError("Tenant user not found", 404, "NOT_FOUND");
+
+  await writeAudit({
+    ownerId: tenancy.ownerId ? String(tenancy.ownerId) : undefined,
+    actorId,
+    action: `tenant_password.${intent}`,
+    entityType: "User",
+    entityId: String(user._id),
+    after: { tenancyId },
+  });
+  const password = user.passwordEncrypted ? decryptSecret(user.passwordEncrypted) : "";
+  return password ? { available: true, password } : { available: false };
+}
+
+/** Manager (workspace owner) contact for a tenancy, for tenant-facing screens. */
+export async function getManagerContactForTenancy(
+  tenancy: { ownerId?: unknown } | null | undefined
+): Promise<{ name: string; phone: string; email: string } | null> {
+  if (!tenancy?.ownerId) return null;
+  await connectDB();
+  const manager: any = await UserModel.findById(String(tenancy.ownerId)).select("name phone email").lean();
+  if (!manager) return null;
+  return { name: manager.name || "", phone: manager.phone || "", email: manager.email || "" };
+}
+
+/**
+ * Shared tenant-dashboard aggregate used by web and mobile so both show the
+ * same figures: statement summary, rent+charges for the current period,
+ * pending payments, open-invoice due totals, and recent invoices.
+ */
+export async function getTenantDashboard(tenancyId: string, viewer?: Viewer & { tenancyId?: string }) {
+  await connectDB();
+  const tenancy: any = await TenancyModel.findById(tenancyId).lean();
+  if (!tenancy) throw new AppError("Tenancy not found", 404, "NOT_FOUND");
+  if (viewer?.role === "TENANT" && String(tenancy._id) !== viewer.tenancyId) {
+    throw new AppError("Forbidden", 403, "FORBIDDEN");
+  }
+  if (viewer && viewer.role !== "TENANT") assertOwner(viewer, tenancy.ownerId);
+
+  const statement = await getTenancyStatement(tenancyId, viewer);
+  const period = monthKey(new Date());
+  const pending = await PaymentModel.find({ tenancyId, status: "PENDING_CONFIRMATION" }).select("amount").lean();
+  const openMonths = statement.months
+    .filter((month) => month.balance > 0 && ["ISSUED", "PARTIALLY_PAID", "OVERDUE"].includes(month.status))
+    .sort((a, b) => new Date(a.dueDate || 0).getTime() - new Date(b.dueDate || 0).getTime());
+  const lastConfirmed: any = await PaymentModel.findOne({ tenancyId, status: "CONFIRMED" })
+    .sort({ paidAt: -1 })
+    .select("paidAt amount")
+    .lean();
+
+  return {
+    summary: statement.summary,
+    rent: rentForPeriod(tenancy, period),
+    charges: chargesForPeriod(tenancy, period).map((charge: any) => ({
+      name: charge.name,
+      amount: charge.amount || 0,
+      type: charge.type || "FIXED",
+    })),
+    pendingCount: pending.length,
+    pendingAmount: pending.reduce((sum: number, payment: any) => sum + (payment.amount || 0), 0),
+    totalDue: openMonths.reduce((sum, month) => sum + month.balance, 0),
+    nextDueDate: openMonths[0]?.dueDate ?? null,
+    nextDueAmount: openMonths[0]?.balance ?? 0,
+    unpaidMonths: openMonths.length,
+    lastPaymentAt: lastConfirmed?.paidAt ?? statement.summary.lastPaymentAt ?? null,
+    lastPaymentAmount: lastConfirmed?.amount ?? 0,
+    recentInvoices: [...statement.months]
+      .slice(-5)
+      .reverse()
+      .map((month) => ({
+        invoiceId: month.invoiceId,
+        period: month.period,
+        status: month.status,
+        total: month.billed,
+        balance: month.balance,
+        dueDate: month.dueDate ?? null,
+      })),
+  };
 }

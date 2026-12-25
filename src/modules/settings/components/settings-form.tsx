@@ -2,8 +2,9 @@
 
 import { useActionState } from "react";
 import { updateSettingsAction } from "@/modules/settings/actions";
-import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput, Textarea } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useActionToast } from "@/components/ui/toast";
 
 type SettingsFormProps = {
   values: {
@@ -23,6 +24,7 @@ type SettingsFormProps = {
 
 export function SettingsForm({ values }: SettingsFormProps) {
   const [state, action, pending] = useActionState(updateSettingsAction, null as any);
+  useActionToast(state);
   return (
     <form action={action} className="space-y-8">
       <section className="space-y-4">
@@ -43,10 +45,10 @@ export function SettingsForm({ values }: SettingsFormProps) {
           <p className="text-xs text-slate-500">Applied when a tenancy does not override them.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div><Label htmlFor="billingDay">Billing day</Label><Input id="billingDay" name="billingDay" type="number" min={1} max={28} defaultValue={values.billingDay} /></div>
-          <div><Label htmlFor="dueDay">Due day</Label><Input id="dueDay" name="dueDay" type="number" min={1} max={28} defaultValue={values.dueDay} /></div>
-          <div><Label htmlFor="lateFeePercent">Late fee percent</Label><Input id="lateFeePercent" name="lateFeePercent" type="number" min={0} step="0.01" defaultValue={values.lateFeePercent} /></div>
-          <div><Label htmlFor="graceDays">Grace days</Label><Input id="graceDays" name="graceDays" type="number" min={0} defaultValue={values.graceDays} /></div>
+          <div><Label htmlFor="billingDay">Billing day</Label><NumberInput id="billingDay" name="billingDay" min={1} max={28} defaultValue={values.billingDay} /></div>
+          <div><Label htmlFor="dueDay">Due day</Label><NumberInput id="dueDay" name="dueDay" min={1} max={28} defaultValue={values.dueDay} /></div>
+          <div><Label htmlFor="lateFeePercent">Late fee percent</Label><NumberInput id="lateFeePercent" name="lateFeePercent" min={0} step="0.01" defaultValue={values.lateFeePercent} /></div>
+          <div><Label htmlFor="graceDays">Grace days</Label><NumberInput id="graceDays" name="graceDays" min={0} defaultValue={values.graceDays} /></div>
         </div>
       </section>
 
@@ -74,8 +76,8 @@ export function SettingsForm({ values }: SettingsFormProps) {
 
       <FormActions className="justify-between">
         <div className="min-w-0">
-          {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-          {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+          
+          
         </div>
         <Button type="submit" loading={pending}>Save settings</Button>
       </FormActions>

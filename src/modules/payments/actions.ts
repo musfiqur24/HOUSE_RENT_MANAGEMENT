@@ -1,7 +1,8 @@
 ﻿"use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, ok } from "@/lib/errors";
+import { actionError, AppError, ok } from "@/lib/errors";
+import { saveUpload } from "@/lib/uploads";
 import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin, requireTenant } from "@/lib/rbac";
 import { toMinor } from "@/lib/money";
@@ -63,17 +64,30 @@ export async function submitPaymentClaimAction(_prev: unknown, formData: FormDat
   try {
     const session = await getCurrentUser();
     requireTenant(session);
+    const proofFile = formData.get("proof");
+    let proofUrl = "";
+    if (proofFile instanceof File && proofFile.size > 0) {
+      const saved = await saveUpload(proofFile, "claims", {
+        allowed: ["image/png", "image/jpeg", "image/webp", "application/pdf"],
+        maxBytes: 5 * 1024 * 1024,
+      });
+      proofUrl = saved.url;
+    }
     const data = claimPaymentSchema.parse({
       amount: formData.get("amount"),
       method: formData.get("method"),
-      transactionId: formData.get("transactionId"),
+      transactionId: formData.get("transactionId") || "",
+      paidAt: formData.get("paidAt") || "",
       note: formData.get("note") || "",
+      proofUrl,
     });
     const payment = await recordPayment({
       tenancyId: session.tenancyId!,
       amountMinor: toMinor(data.amount),
       method: data.method,
-      reference: data.transactionId,
+      reference: data.transactionId || undefined,
+      paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
+      proofUrl: data.proofUrl || undefined,
       note: data.note,
       source: "TENANT_CLAIM",
       confirm: false,
@@ -109,7 +123,9 @@ export async function rejectClaimAction(_prev: unknown, formData: FormData) {
     const session = await getCurrentUser();
     requireAdmin(session);
     const paymentId = String(formData.get("paymentId"));
-    await rejectClaim(session.sub, paymentId, String(formData.get("reason") || "") || undefined, session);
+    const reason = String(formData.get("reason") || "").trim();
+    if (!reason) throw new AppError("A rejection reason is required", 400, "REASON_REQUIRED");
+    await rejectClaim(session.sub, paymentId, reason, session);
     revalidatePaymentSurfaces(paymentId);
     return ok(undefined, "Claim rejected");
   } catch (err) {

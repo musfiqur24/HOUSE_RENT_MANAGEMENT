@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { Modal } from "@/components/ui/modal";
+import { Modal, useModalClose } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { archiveBuildingAction, updateBuildingAction } from "@/modules/properties/actions";
@@ -16,6 +16,7 @@ export function BuildingRowActions({ building }: { building: { id: string; name:
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, startDelete] = useTransition();
   const toast = useToast();
+  const closeModal = useModalClose();
   const handledState = useRef<any>(null);
   const formId = `building-edit-${building.id}`;
 
@@ -25,9 +26,11 @@ export function BuildingRowActions({ building }: { building: { id: string; name:
     if (editState === handledState.current) return;
     handledState.current = editState;
     if (!editState) return;
-    if (editState.ok) toast.success(editState.message || "Saved");
-    else toast.error(editState.error || "Could not save the building");
-  }, [editState, toast]);
+    if (editState.ok) {
+      toast.success(editState.message || "Saved");
+      closeModal?.();
+    } else toast.error(editState.error || "Could not save the building");
+  }, [editState, toast, closeModal]);
 
   const handleDelete = () => {
     const formData = new FormData();

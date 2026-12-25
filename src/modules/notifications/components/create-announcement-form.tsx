@@ -4,10 +4,12 @@ import { useTranslations } from "next-intl";
 import { createAnnouncementAction } from "@/modules/notifications/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useActionToast } from "@/components/ui/toast";
 
 export function CreateAnnouncementForm() {
   const t = useTranslations("announcements");
   const [state, action, pending] = useActionState(createAnnouncementAction, null as any);
+  useActionToast(state);
   return (
     <form action={action} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -52,8 +54,8 @@ export function CreateAnnouncementForm() {
         </div>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sendSms" value="yes" /> {t("sendSms")}</label>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      
+      
       <FormActions>
         <Button type="submit" loading={pending}>{t("publish")}</Button>
       </FormActions>

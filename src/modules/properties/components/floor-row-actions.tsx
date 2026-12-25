@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Modal } from "@/components/ui/modal";
+import { Modal, useModalClose } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { Button, Input, Label, NumberInput } from "@/components/ui/primitives";
 import { archiveFloorAction, updateFloorAction } from "@/modules/properties/actions";
@@ -17,6 +17,7 @@ export function FloorRowActions({ floor }: { floor: { id: string; buildingId: st
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, startDelete] = useTransition();
   const toast = useToast();
+  const closeModal = useModalClose();
   const router = useRouter();
   const handledState = useRef<any>(null);
   const formId = `floor-edit-${floor.id}`;
@@ -29,11 +30,12 @@ export function FloorRowActions({ floor }: { floor: { id: string; buildingId: st
     if (!editState) return;
     if (editState.ok) {
       toast.success(editState.message || "Saved");
+      closeModal?.();
       router.refresh();
     } else {
       toast.error(editState.error || "Could not save the floor");
     }
-  }, [editState, toast, router]);
+  }, [editState, toast, router, closeModal]);
 
   const handleDelete = () => {
     const formData = new FormData();

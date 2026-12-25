@@ -36,6 +36,10 @@ export default function MoreTab() {
           <Row icon="business-outline" label={t("tenant.apartment.title")} onPress={() => router.push("/(tenant)/apartment" as never)} />
           <Row icon="person-outline" label={t("tenant.profile.title")} onPress={() => router.push("/(tenant)/profile" as never)} />
           <Row icon="megaphone-outline" label={t("tenant.announcements.title")} onPress={() => router.push("/(tenant)/announcements" as never)} />
+          <Row icon="notifications-outline" label={t("tenant.notifications.title")} onPress={() => router.push("/(tenant)/(tabs)/notifications" as never)} />
+          <Row icon="construct-outline" label={t("tenant.maintenance.title")} onPress={() => router.push("/(tenant)/maintenance" as never)} />
+          <Row icon="folder-outline" label={t("tenant.documents.title")} onPress={() => router.push("/(tenant)/documents" as never)} />
+          <Row icon="help-circle-outline" label={t("tenant.help.title")} onPress={() => router.push("/(tenant)/help" as never)} />
         </Card>
 
         <Card>

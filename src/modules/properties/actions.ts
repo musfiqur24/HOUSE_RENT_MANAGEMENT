@@ -4,13 +4,11 @@ import { revalidatePath } from "next/cache";
 import { actionError, ok } from "@/lib/errors";
 import { getCurrentUser } from "@/lib/current-user";
 import { requireAdmin } from "@/lib/rbac";
-import { buildingSchema, floorSchema, apartmentSchema, apartmentUpdateSchema, apartmentAccessSchema, bulkGenerateSchema } from "./schema";
+import { buildingSchema, floorSchema, apartmentSchema, apartmentUpdateSchema, bulkGenerateSchema } from "./schema";
 import * as repo from "./repository";
-import { isObjectId, randomPassword, slugUnit } from "@/lib/utils";
+import { isObjectId, slugUnit } from "@/lib/utils";
 import { toMinor } from "@/lib/money";
 import { writeAudit } from "@/modules/audit/service";
-import { hashPassword } from "@/lib/password";
-import { encryptSecret } from "@/lib/secrets";
 import { ApartmentModel } from "./model";
 
 type ChargeEntry = { key: string; name: string; type: "FIXED" | "VARIABLE"; amount: number };
@@ -113,20 +111,14 @@ export async function createApartmentAction(_prev: unknown, formData: FormData) 
       }
     }
     const charges = parseCharges(formData);
-    const accessId = `${(floor as any).label}_${data.unitCode}`;
-    const accessPassword = randomPassword(12);
     const doc = await repo.createApartment(session, {
       ...data,
       defaultRent: houseRentOf(charges),
       chargeTemplate: charges,
-      accessId,
-      accessPasswordHash: await hashPassword(accessPassword),
-      accessPasswordEnc: encryptSecret(accessPassword),
-      accessUpdatedAt: new Date(),
     });
-    await writeAudit({ ownerId: String(doc.ownerId), actorId: session.sub, action: "apartment.create", entityType: "Apartment", entityId: String(doc._id), after: { ...data, accessId, defaultRent: houseRentOf(charges) } });
+    await writeAudit({ ownerId: String(doc.ownerId), actorId: session.sub, action: "apartment.create", entityType: "Apartment", entityId: String(doc._id), after: { ...data, defaultRent: houseRentOf(charges) } });
     revalidatePath(`/admin/properties/${data.buildingId}`);
-    return ok({ id: String(doc._id), accessId, accessPassword }, "Apartment created");
+    return ok({ id: String(doc._id) }, "Apartment created");
   } catch (err) {
     return actionError(err);
   }
@@ -168,37 +160,6 @@ export async function updateApartmentAction(_prev: unknown, formData: FormData) 
     revalidatePath(`/admin/apartments/${apartmentId}`);
     revalidatePath("/admin/audit-log");
     return ok(undefined, nextRent !== beforeRent ? "Rent updated" : "Apartment updated");
-  } catch (err) {
-    return actionError(err);
-  }
-}
-
-/** Changes the portal login password of one apartment. The login id is fixed. */
-export async function updateApartmentAccessAction(_prev: unknown, formData: FormData) {
-  try {
-    const session = await getCurrentUser();
-    requireAdmin(session);
-    const apartmentId = String(formData.get("apartmentId"));
-    if (!isObjectId(apartmentId)) return { ok: false as const, error: "Apartment not found", code: "NOT_FOUND" };
-    const data = apartmentAccessSchema.parse({ password: formData.get("password") || "" });
-    const { ownerFilter } = await import("@/lib/access");
-    const apartment: any = await ApartmentModel.findOne({ _id: apartmentId, ...ownerFilter(session) }).lean();
-    if (!apartment) return { ok: false as const, error: "Apartment not found", code: "NOT_FOUND" };
-    await ApartmentModel.updateOne(
-      { _id: apartmentId },
-      { $set: { accessPasswordHash: await hashPassword(data.password), accessPasswordEnc: encryptSecret(data.password), accessUpdatedAt: new Date() } }
-    );
-    await writeAudit({
-      ownerId: String(apartment.ownerId),
-      actorId: session.sub,
-      action: "apartment.update_login",
-      entityType: "Apartment",
-      entityId: apartmentId,
-      before: { accessId: apartment.accessId },
-      after: { accessId: apartment.accessId, passwordChanged: true },
-    });
-    revalidatePath(`/admin/apartments/${apartmentId}`);
-    return ok(undefined, "Portal password updated");
   } catch (err) {
     return actionError(err);
   }

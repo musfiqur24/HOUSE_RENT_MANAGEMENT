@@ -34,6 +34,7 @@ export const tenantPaymentSchema = z.object({
   method: z.enum(["CASH", "BANK", "MOBILE_WALLET", "ONLINE"]).default("MOBILE_WALLET"),
   invoiceId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   transactionId: z.string().trim().min(3).max(120).optional(),
+  paidAt: z.string().trim().max(40).optional(),
   note: z.string().trim().max(500).optional(),
   proofUrl: z.string().trim().max(500).optional(),
   idempotencyKey: z.string().trim().min(8).max(100),

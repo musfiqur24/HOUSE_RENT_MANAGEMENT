@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { PageTitle, EmptyState, Input, Select, Button } from "@/components/ui/primitives";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { AppCard } from "@/components/ui/app-card";
 import { cancelSmsAction, resendSmsAction } from "@/modules/sms/actions";
 import { SmsStatusBadge } from "@/modules/sms/components/sms-status-badge";
@@ -112,17 +113,17 @@ export default async function SmsLogPage({
         <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
           <div>
             <label htmlFor="status" className="mb-1 block text-xs font-medium text-ink-muted">Status</label>
-            <Select id="status" name="status" defaultValue={filters.status || ""}>
+            <AutoSubmitSelect id="status" name="status" defaultValue={filters.status || ""}>
               <option value="">All statuses</option>
               {SMS_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-            </Select>
+            </AutoSubmitSelect>
           </div>
           <div>
             <label htmlFor="relatedType" className="mb-1 block text-xs font-medium text-ink-muted">Type</label>
-            <Select id="relatedType" name="relatedType" defaultValue={filters.relatedType || ""}>
+            <AutoSubmitSelect id="relatedType" name="relatedType" defaultValue={filters.relatedType || ""}>
               <option value="">All types</option>
               {RELATED_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-            </Select>
+            </AutoSubmitSelect>
           </div>
           <div>
             <label htmlFor="phone" className="mb-1 block text-xs font-medium text-ink-muted">Phone</label>

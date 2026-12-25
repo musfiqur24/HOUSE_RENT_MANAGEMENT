@@ -2,7 +2,8 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Input, Label } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput } from "@/components/ui/primitives";
+import { useActionToast } from "@/components/ui/toast";
 import { approveClaimAction, regenerateInvoiceLinkAction, rejectClaimAction, reversePaymentAction, revokeInvoiceLinkAction } from "../actions";
 
 type InvoiceOption = { id: string; period: string; dueDate?: string; balance: number };
@@ -12,6 +13,7 @@ export function ApproveClaimForm({ paymentId, amountMinor, invoices }: { payment
   const t = useTranslations("payments.detail");
   const common = useTranslations("common");
   const [state, action, pending] = useActionState(approveClaimAction, null as any);
+  useActionToast(state);
 
   const planned = useMemo(() => {
     return invoices
@@ -61,10 +63,9 @@ export function ApproveClaimForm({ paymentId, amountMinor, invoices }: { payment
                   </td>
                   <td className="px-3 py-2 text-right text-slate-600">{(invoice.balance / 100).toFixed(2)}</td>
                   <td className="px-3 py-2 text-right">
-                    <Input
+                    <NumberInput
                       aria-label={`${t("allocate")} ${invoice.period}`}
                       name="allocation"
-                      type="number"
                       min="0"
                       step="0.01"
                       value={values[invoice.id] ?? ""}
@@ -81,8 +82,8 @@ export function ApproveClaimForm({ paymentId, amountMinor, invoices }: { payment
       <p className={`text-xs ${overAllocated ? "text-red-600" : "text-slate-500"}`}>
         {t("remainingAfter")}: {Math.max(0, credit / 100).toFixed(2)}
       </p>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      
+      
       <Button type="submit" disabled={pending || overAllocated}>
         {pending ? common("loading") : t("approve")}
       </Button>
@@ -94,13 +95,14 @@ export function RejectClaimForm({ paymentId }: { paymentId: string }) {
   const t = useTranslations("payments.detail");
   const common = useTranslations("common");
   const [state, action, pending] = useActionState(rejectClaimAction, null as any);
+  useActionToast(state);
   return (
     <form action={action} className="space-y-2 rounded-xl border border-red-100 bg-red-50/50 p-3">
       <input type="hidden" name="paymentId" value={paymentId} />
       <Label htmlFor="reject-reason">{t("rejectReason")}</Label>
-      <Input id="reject-reason" name="reason" placeholder="…" />
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      <Input id="reject-reason" name="reason" required placeholder="…" />
+      
+      
       <Button type="submit" variant="danger" disabled={pending}>{pending ? common("loading") : t("reject")}</Button>
     </form>
   );
@@ -110,6 +112,7 @@ export function ReversePaymentForm({ paymentId }: { paymentId: string }) {
   const t = useTranslations("payments.detail");
   const common = useTranslations("common");
   const [state, action, pending] = useActionState(reversePaymentAction, null as any);
+  useActionToast(state);
   return (
     <form action={action} className="space-y-2 rounded-xl border border-red-100 bg-red-50/50 p-3">
       <input type="hidden" name="paymentId" value={paymentId} />
@@ -117,8 +120,8 @@ export function ReversePaymentForm({ paymentId }: { paymentId: string }) {
       <p className="text-xs text-red-700">{t("reverseHint")}</p>
       <Label htmlFor="reverse-reason">{t("reverseReason")}</Label>
       <Input id="reverse-reason" name="reason" required />
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      
+      
       <Button type="submit" variant="danger" disabled={pending}>{pending ? common("loading") : t("reverse")}</Button>
     </form>
   );
@@ -131,6 +134,8 @@ export function InvoiceLinkPanel({ paymentId, links }: { paymentId: string; link
   const common = useTranslations("common");
   const [generated, generateAction, generating] = useActionState(regenerateInvoiceLinkAction, null as any);
   const [revoked, revokeAction, revoking] = useActionState(revokeInvoiceLinkAction, null as any);
+  useActionToast(generated);
+  useActionToast(revoked);
 
   return (
     <div className="space-y-3">
@@ -165,7 +170,7 @@ export function InvoiceLinkPanel({ paymentId, links }: { paymentId: string; link
         </ul>
       )}
 
-      {revoked?.ok && <p className="text-xs text-green-700">{revoked.message}</p>}
+      
 
       <form action={generateAction}>
         <input type="hidden" name="paymentId" value={paymentId} />
@@ -180,7 +185,7 @@ export function InvoiceLinkPanel({ paymentId, links }: { paymentId: string; link
           <CopyField value={generated.data.url} label={t("copyLabel")} copyLabel={common("copy")} />
         </div>
       )}
-      {generated && !generated.ok && <p className="text-xs text-red-600">{generated.error}</p>}
+      
     </div>
   );
 }

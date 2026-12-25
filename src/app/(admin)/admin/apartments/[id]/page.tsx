@@ -5,14 +5,13 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { PageTitle, Badge, EmptyState } from "@/components/ui/primitives";
 import { AppCard } from "@/components/ui/app-card";
 import { getCurrentUser } from "@/lib/current-user";
-import { ensureApartmentAccess, getApartment, getBuilding, getFloor } from "@/modules/properties/repository";
+import { getApartment, getBuilding, getFloor } from "@/modules/properties/repository";
 import { TenancyModel, TenantProfileModel } from "@/modules/tenancies/model";
 import { getTenancyStatement } from "@/modules/payments/service";
 import { PaymentSummaryCard } from "@/modules/payments/components/payment-summary-card";
 import { TenancyMonthsTable } from "@/modules/payments/components/tenancy-months-table";
 import { LedgerStatement } from "@/modules/payments/components/ledger-statement";
 import { ApartmentEditDialog } from "@/modules/properties/components/apartment-edit-dialog";
-import { ApartmentAccessDialog } from "@/modules/properties/components/apartment-access-dialog";
 import { ApartmentDeleteDialog } from "@/modules/properties/components/apartment-delete-dialog";
 import { getChargeTypes } from "@/modules/settings/service";
 import { formatDateLocalized } from "@/lib/format";
@@ -43,10 +42,6 @@ export default async function ApartmentDetailPage({
     getLocale(),
     getChargeTypes(),
   ]);
-  const accessId = `${(floor as any)?.label ? `${(floor as any).label}_` : ""}${apartment.unitCode}`;
-  const access = await ensureApartmentAccess(id, accessId, user);
-  if (access) apartment = access.apartment;
-  const accessPassword = access?.password || "";
   const apartmentCharges: { key?: string; name: string; amount: number }[] = (apartment.chargeTemplate || []).map((charge: any) => ({
     key: charge.key,
     name: charge.name,
@@ -133,29 +128,6 @@ export default async function ApartmentDetailPage({
         </div>
 
         <div className="space-y-5">
-          <AppCard icon={KeyRound} title="Tenant portal login">
-            <div className="space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-ink-muted">Login ID</span>
-                <span className="font-mono font-medium">{accessId}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-ink-muted">Password (admin only)</span>
-                <span className="font-mono font-medium">{accessPassword || "Not set"}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-ink-muted">Password updated</span>
-                <span className="font-medium">{apartment.accessUpdatedAt ? formatDateLocalized(apartment.accessUpdatedAt, locale) : "Never"}</span>
-              </div>
-              <p className="text-xs text-ink-muted">Tenants sign in with this ID and password. It rotates automatically when a tenancy ends.</p>
-              <ApartmentAccessDialog
-                apartmentId={id}
-                accessId={accessId}
-                trigger={<><KeyRound className="mr-2 h-4 w-4" /> Change password</>}
-              />
-            </div>
-          </AppCard>
-
           <AppCard icon={Receipt} title="Rent breakdown">
             <ul className="divide-y divide-slate-100 text-sm">
               {apartmentCharges.map((charge, index) => (

@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/primitives";
+import { useActionToast } from "@/components/ui/toast";
 import { FormActions } from "@/components/ui/form-actions";
 import { voidInvoiceAction } from "@/modules/billing/actions";
 import { Pencil, Trash2 } from "lucide-react";
@@ -11,6 +12,7 @@ import { Pencil, Trash2 } from "lucide-react";
 /** Edit (detail page) / delete (void) for one invoice. */
 export function InvoiceRowActions({ invoiceId, status }: { invoiceId: string; status: string }) {
   const [state, action, pending] = useActionState(voidInvoiceAction, null as any);
+  useActionToast(state);
   const canVoid = !["VOID", "PAID"].includes(status);
   return (
     <div className="flex items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
@@ -33,8 +35,8 @@ export function InvoiceRowActions({ invoiceId, status }: { invoiceId: string; st
         >
           <form action={action} className="space-y-3">
             <input type="hidden" name="invoiceId" value={invoiceId} />
-            {state && !state.ok && <p className="text-xs text-red-600">{state.error}</p>}
-            {state?.ok && <p className="text-xs text-green-700">{state.message}</p>}
+            
+            
             <FormActions>
               <Button type="submit" variant="danger" loading={pending}>Void invoice</Button>
             </FormActions>

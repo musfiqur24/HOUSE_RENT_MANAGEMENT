@@ -4,10 +4,12 @@ import { createBuildingAction } from "@/modules/properties/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
 import { useToast } from "@/components/ui/toast";
+import { useModalClose } from "@/components/ui/modal";
 
 export function CreateBuildingForm({ admins, onSuccess }: { admins?: { id: string; name: string; phone: string }[]; onSuccess?: () => void }) {
   const [state, action, pending] = useActionState(createBuildingAction, null);
   const toast = useToast();
+  const closeModal = useModalClose();
   const handledState = useRef<any>(null);
 
   useEffect(() => {
@@ -16,11 +18,12 @@ export function CreateBuildingForm({ admins, onSuccess }: { admins?: { id: strin
     if (!state) return;
     if (state.ok) {
       toast.success(state.message || "Building created");
+      closeModal?.();
       onSuccess?.();
     } else {
       toast.error(state.error || "Could not create the building");
     }
-  }, [state, toast, onSuccess]);
+  }, [state, toast, onSuccess, closeModal]);
 
   return (
     <form action={action} className="space-y-3">

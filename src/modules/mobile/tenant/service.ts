@@ -6,6 +6,13 @@ import { env } from "@/lib/env";
 import { toMinor } from "@/lib/money";
 import { daysOverdue } from "@/modules/payments/allocation";
 import { getTenancyStatement, recordPayment } from "@/modules/payments/service";
+import {
+  addMaintenanceReply,
+  createMaintenanceRequest,
+  getMaintenanceRequest,
+  listMaintenanceRequests,
+} from "@/modules/maintenance/service";
+import { getManagerContactForTenancy, getTenantDashboard } from "@/modules/tenancies/service";
 import { InvoiceModel, PaymentModel } from "@/modules/billing/model";
 import { PaymentAllocationModel } from "@/modules/payments/model";
 import { MobileIdempotencyModel } from "@/modules/mobile-auth/model";
@@ -19,7 +26,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/modules/notifications/service";
-import { getPaymentGateway } from "@/integrations/payment";
+import { getPaymentGateway, isMockGatewayDisabledInProduction } from "@/integrations/payment";
 import { getSettings } from "@/modules/settings/service";
 import { writeAudit } from "@/modules/audit/service";
 import type { MobileViewer } from "@/modules/mobile-auth/service";
@@ -124,6 +131,7 @@ export async function getMobileTenancy(viewer: MobileViewer) {
     billingDay: tenancy.billingDay,
     dueDay: tenancy.dueDay,
     chargeTemplate: tenancy.chargeTemplate || [],
+    manager: await getManagerContactForTenancy(tenancy),
     apartment: apartment
       ? {
           id: String((apartment as any)._id),
@@ -140,8 +148,7 @@ export async function getMobileTenancy(viewer: MobileViewer) {
 
 export async function getMobileSummary(viewer: MobileViewer) {
   if (!viewer.tenancyId) throw new AppError("No active tenancy", 403, "NO_TENANCY");
-  const [{ tenancy }, statement] = await Promise.all([tenantContext(viewer), getTenancyStatement(viewer.tenancyId, viewer)]);
-  const next = statement.months.filter((month) => month.balance > 0).sort((a, b) => (new Date(a.dueDate || 0).getTime() - new Date(b.dueDate || 0).getTime()))[0];
+  const [{ tenancy }, dash] = await Promise.all([tenantContext(viewer), getTenantDashboard(viewer.tenancyId, viewer)]);
   const announcements = await listAnnouncementsForTenant({
     apartmentId: String(tenancy.apartmentId),
     startDate: new Date(tenancy.startDate),
@@ -149,10 +156,16 @@ export async function getMobileSummary(viewer: MobileViewer) {
   });
   const latest = announcements[0] ? localizedAnnouncement(announcements[0], viewer.locale) : null;
   return {
-    ...statement.summary,
-    nextDueDate: next?.dueDate || null,
-    nextDueAmount: next?.balance || 0,
-    unpaidMonths: statement.months.filter((month) => month.balance > 0).length,
+    ...dash.summary,
+    totalDue: dash.totalDue,
+    nextDueDate: dash.nextDueDate,
+    nextDueAmount: dash.nextDueAmount,
+    unpaidMonths: dash.unpaidMonths,
+    rent: dash.rent,
+    charges: dash.charges,
+    pendingCount: dash.pendingCount,
+    pendingAmount: dash.pendingAmount,
+    lastPaymentAt: dash.lastPaymentAt,
     latestAnnouncement: latest,
   };
 }
@@ -180,6 +193,7 @@ export async function getMobileInvoice(viewer: MobileViewer, id: string) {
   const paymentById = new Map(payments.map((payment: any) => [String(payment._id), payment]));
   return {
     ...invoiceDto(invoice),
+    paidFromAdvance: allocations.filter((allocation: any) => allocation.source === "CREDIT").reduce((sum: number, allocation: any) => sum + allocation.amount, 0),
     allocations: allocations.map((allocation) => {
       const payment: any = allocation.paymentId ? paymentById.get(String(allocation.paymentId)) : null;
       return {
@@ -280,6 +294,7 @@ export async function createMobilePayment(viewer: MobileViewer, input: unknown) 
   try {
     let response: Record<string, unknown>;
     if (data.mode === "ONLINE") {
+      if (isMockGatewayDisabledInProduction()) throw new AppError("Online payments are not available", 503, "GATEWAY_DISABLED");
       const settings: any = await getSettings();
       const gateway = getPaymentGateway();
       const result = await gateway.createPayment({
@@ -298,12 +313,13 @@ export async function createMobilePayment(viewer: MobileViewer, input: unknown) 
         returnDeepLink: `${env.MOBILE_DEEP_LINK_SCHEME}://payment/result?orderId=${encodeURIComponent(result.gatewayOrderId)}`,
       };
     } else {
-      if (!data.transactionId) throw new AppError("Transaction ID is required", 400, "VALIDATION");
+      if (data.method !== "CASH" && !data.transactionId) throw new AppError("Transaction ID is required", 400, "VALIDATION");
       const payment: any = await recordPayment({
         tenancyId: viewer.tenancyId,
         amountMinor: toMinor(data.amount),
         method: data.method,
-        reference: data.transactionId,
+        reference: data.transactionId || undefined,
+        paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
         note: data.note,
         proofUrl: data.proofUrl,
         source: "TENANT_CLAIM",
@@ -406,4 +422,21 @@ export async function saveMobileUpload(file: File) {
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, name), Buffer.from(await file.arrayBuffer()));
   return { url: `/uploads/claims/${name}`, name, size: file.size, type: file.type };
+}
+
+export async function listMobileMaintenanceRequests(viewer: MobileViewer) {
+  return listMaintenanceRequests(viewer);
+}
+
+export async function createMobileMaintenanceRequest(viewer: MobileViewer, input: unknown) {
+  if (!viewer.tenancyId) throw new AppError("No active tenancy", 403, "NO_TENANCY");
+  return createMaintenanceRequest(viewer.sub, viewer.tenancyId, input, viewer);
+}
+
+export async function getMobileMaintenanceRequest(viewer: MobileViewer, id: string) {
+  return getMaintenanceRequest(id, viewer);
+}
+
+export async function replyMobileMaintenanceRequest(viewer: MobileViewer, id: string, input: unknown) {
+  return addMaintenanceReply(viewer.sub, id, input, viewer);
 }

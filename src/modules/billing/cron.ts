@@ -5,12 +5,13 @@ import { TenancyModel } from "@/modules/tenancies/model";
 import { notifyUsers } from "@/modules/notifications/service";
 import { postLedgerEntry } from "@/modules/ledger/service";
 import { getSettings } from "@/modules/settings/service";
-import { InvoiceModel } from "./model";
-import { generateInvoice } from "./service";
+import { InvoiceModel, PaymentModel } from "./model";
+import { generateMissingInvoicesForTenancy } from "./service";
 import { ensureLedgerBackfill, syncOverdueInvoices } from "@/modules/payments/service";
 
 /**
- * Cron job: generates this month's draft invoice for every active tenancy.
+ * Cron job: backfills any missing draft invoices (from each active tenancy's
+ * start month through the current month) for every active tenancy.
  * Lives outside `actions.ts` on purpose: exports of a "use server" module are
  * publicly callable server actions.
  */
@@ -20,8 +21,7 @@ export async function generateMonthlyInvoices(): Promise<number> {
   let count = 0;
   for (const tenancy of active) {
     try {
-      const result = await generateInvoice({ tenancyId: String(tenancy._id) });
-      if (result.created) count++;
+      count += await generateMissingInvoicesForTenancy(String(tenancy._id));
     } catch (error) {
       console.error("[billing] invoice generation failed for tenancy", String(tenancy._id), error);
     }
@@ -62,8 +62,9 @@ async function notifyDueInvoices(): Promise<number> {
   }
 
   const overdue = await InvoiceModel.find({
-    status: "OVERDUE",
+    status: { $in: ["OVERDUE", "PARTIALLY_PAID"] },
     balance: { $gt: 0 },
+    dueDate: { $lt: today },
     overdueNotifiedAt: { $exists: false },
   }).limit(200).lean();
   for (const invoice of overdue as any[]) {
@@ -95,7 +96,7 @@ async function applyLateFees(): Promise<number> {
   if (percent <= 0) return 0;
   const cutoff = new Date(Date.now() - graceDays * 86_400_000);
   const invoices = await InvoiceModel.find({
-    status: "OVERDUE",
+    status: { $in: ["OVERDUE", "PARTIALLY_PAID"] },
     balance: { $gt: 0 },
     dueDate: { $lt: cutoff },
     lateFeeAppliedAt: { $exists: false },
@@ -103,6 +104,13 @@ async function applyLateFees(): Promise<number> {
 
   let applied = 0;
   for (const invoice of invoices as any[]) {
+    // A claim paid on or before the due date but still awaiting approval must not incur a late fee yet.
+    const pendingOnTimeClaim = await PaymentModel.exists({
+      tenancyId: invoice.tenancyId,
+      status: "PENDING_CONFIRMATION",
+      paidAt: { $lte: invoice.dueDate },
+    });
+    if (pendingOnTimeClaim) continue;
     const fee = Math.round((invoice.balance * percent) / 100);
     if (fee <= 0) continue;
     try {

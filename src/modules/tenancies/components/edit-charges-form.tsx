@@ -2,7 +2,8 @@
 import { useActionState, useState } from "react";
 import { useLocale } from "next-intl";
 import { updateChargesAction } from "@/modules/tenancies/actions";
-import { Button, Input, Label } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput } from "@/components/ui/primitives";
+import { useActionToast } from "@/components/ui/toast";
 import { formatMoneyLocalized } from "@/lib/format";
 
 type ChargeOption = { key: string; name: string; kind: "FIXED" | "VARIABLE"; defaultAmount: number };
@@ -12,6 +13,7 @@ type CurrentCharge = { key?: string; name: string; amount: number; type: string 
 export function EditChargesForm({ tenancyId, chargeTypes, currentCharges }: { tenancyId: string; chargeTypes: ChargeOption[]; currentCharges: CurrentCharge[] }) {
   const locale = useLocale();
   const [state, action, pending] = useActionState(updateChargesAction, null as any);
+  useActionToast(state);
   const optional = chargeTypes.filter((charge) => charge.key !== "HOUSE_RENT");
   const currentByKey = new Map(currentCharges.map((charge) => [charge.key || charge.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_"), charge]));
   const [selected, setSelected] = useState<Record<string, boolean>>(() =>
@@ -54,9 +56,8 @@ export function EditChargesForm({ tenancyId, chargeTypes, currentCharges }: { te
             <span className="flex-1 text-sm font-medium">{charge.name}</span>
             <input type="hidden" name={`chargeName_${charge.key}`} value={charge.name} />
             <input type="hidden" name={`chargeKind_${charge.key}`} value={charge.kind} />
-            <Input
+            <NumberInput
               name={`chargeAmount_${charge.key}`}
-              type="number"
               min="0"
               step="0.01"
               value={amounts[charge.key] ?? "0.00"}
@@ -69,8 +70,8 @@ export function EditChargesForm({ tenancyId, chargeTypes, currentCharges }: { te
         {optional.length === 0 && <p className="text-xs text-ink-muted">No optional charge types configured.</p>}
       </div>
       <p className="text-xs text-ink-muted">Invoices already issued for that month or later are never changed - pick a later month if needed.</p>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      
+      
       <Button type="submit" loading={pending}>Schedule change</Button>
     </form>
   );

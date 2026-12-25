@@ -17,6 +17,9 @@ import { queuePaymentReceivedSms } from "@/modules/sms/service";
 import { postLedgerEntry, hasLedgerEntries, listLedgerEntries, summarizeLedger } from "@/modules/ledger/service";
 import { CounterModel, PaymentAllocationModel, InvoiceAccessTokenModel } from "./model";
 import { planAllocation, invoiceStatusAfterPayment, daysOverdue, startOfDay, creditFromAllocations, type AllocationOverride } from "./allocation";
+import { chargesForPeriod, createDraftInvoice, issueInvoiceInSession } from "@/modules/billing/service";
+import { monthKey } from "@/lib/utils";
+import { BLOCKING_TRANSACTION_STATUSES, isDuplicateTransaction, normalizeTransactionReference } from "./transaction-reference";
 
 const sessionOptions = (session?: ClientSession) => (session ? { session } : {});
 
@@ -310,6 +313,20 @@ export async function recordPayment(input: {
       if (existing) return { payment: existing, tenancy, duplicate: true };
     }
 
+    const normalizedReference = normalizeTransactionReference(input.reference);
+    if (normalizedReference) {
+      const candidatesQuery = PaymentModel.find({
+        tenancyId: input.tenancyId,
+        method: input.method,
+        status: { $in: [...BLOCKING_TRANSACTION_STATUSES] },
+        reference: { $exists: true, $nin: [null, ""] },
+      }).select("method reference referenceNormalized status");
+      const candidates = await applySession(candidatesQuery, session).lean();
+      if (isDuplicateTransaction(candidates, input.method, normalizedReference)) {
+        throw new AppError("A payment with this transaction ID already exists for this tenant", 409, "DUPLICATE_TRANSACTION");
+      }
+    }
+
     const status = input.confirm === false ? "PENDING_CONFIRMATION" : "CONFIRMED";
     const ownerId = tenancy.ownerId ? String(tenancy.ownerId) : undefined;
     const doc = {
@@ -320,6 +337,7 @@ export async function recordPayment(input: {
       amount: input.amountMinor,
       method: input.method,
       reference: input.reference,
+      ...(normalizedReference ? { referenceNormalized: normalizedReference } : {}),
       paidAt: input.paidAt || new Date(),
       status,
       recordedBy: input.recordedBy,
@@ -403,6 +421,10 @@ export async function recordPayment(input: {
       const existing: any = await PaymentModel.findOne({ idempotencyKey: input.idempotencyKey }).lean();
       if (existing) return existing;
     }
+    // Concurrent duplicate transaction reference: the unique partial index rejected the loser.
+    if ((error as { code?: number; keyPattern?: Record<string, unknown> })?.code === 11000 && (error as { keyPattern?: Record<string, unknown> }).keyPattern?.referenceNormalized) {
+      throw new AppError("A payment with this transaction ID already exists for this tenant", 409, "DUPLICATE_TRANSACTION");
+    }
     throw error;
   }
   const payment: any = result.payment;
@@ -456,8 +478,13 @@ export async function syncOverdueInvoices(scope: Record<string, unknown> = {}) {
   await connectDB();
   const today = startOfDay(new Date());
   const marked = await InvoiceModel.updateMany(
-    { ...scope, balance: { $gt: 0 }, dueDate: { $lt: today }, status: { $in: ["ISSUED", "PARTIALLY_PAID"] } },
+    { ...scope, balance: { $gt: 0 }, dueDate: { $lt: today }, status: "ISSUED" },
     { $set: { status: "OVERDUE" } }
+  );
+  // Partly-paid invoices stay PARTIALLY_PAID even past due (also repairs legacy rows).
+  const restoredPartial = await InvoiceModel.updateMany(
+    { ...scope, balance: { $gt: 0 }, paidAmount: { $gt: 0 }, status: "OVERDUE" },
+    { $set: { status: "PARTIALLY_PAID" } }
   );
   const restored = await InvoiceModel.updateMany(
     { ...scope, status: "OVERDUE", balance: { $gt: 0 }, dueDate: { $gte: today } },
@@ -468,7 +495,7 @@ export async function syncOverdueInvoices(scope: Record<string, unknown> = {}) {
     { ...scope, status: "OVERDUE", balance: { $lte: 0 } },
     { $set: { status: "PAID" } }
   );
-  return { marked: marked.modifiedCount, restored: restored.modifiedCount, settled: settled.modifiedCount };
+  return { marked: marked.modifiedCount, restoredPartial: restoredPartial.modifiedCount, restored: restored.modifiedCount, settled: settled.modifiedCount };
 }
 
 export type StatementMonth = {
@@ -595,6 +622,47 @@ export async function approveClaim(actorId: string, paymentId: string, viewer?: 
     if (payment.status === "CONFIRMED") return { payment, alreadyApproved: true, tenancy: null as any, invoiceId: null as any };
     if (payment.status !== "PENDING_CONFIRMATION") throw new AppError("Claim cannot be approved", 409, "INVALID_STATUS");
 
+    // No override + no unpaid issued invoice: issue the earliest draft, or
+    // generate and issue the next unbilled month, so the money has a bill to
+    // apply to. A variable-entry failure aborts the whole approval (still pending).
+    if (!override?.length) {
+      const openInvoice = await InvoiceModel.findOne({
+        tenancyId: payment.tenancyId,
+        status: { $in: ["ISSUED", "PARTIALLY_PAID", "OVERDUE"] },
+        balance: { $gt: 0 },
+      })
+        .session(session ?? null)
+        .lean();
+      if (!openInvoice) {
+        const tenancyForIssue: any = await TenancyModel.findById(payment.tenancyId).session(session ?? null).lean();
+        if (!tenancyForIssue) throw new AppError("Tenancy not found", 404, "NOT_FOUND");
+        let draft: any = await InvoiceModel.findOne({ tenancyId: payment.tenancyId, status: "DRAFT" })
+          .sort({ period: 1 })
+          .session(session ?? null)
+          .lean();
+        if (!draft) {
+          const billedPeriods = new Set(
+            (await InvoiceModel.find({ tenancyId: payment.tenancyId }).select("period").session(session ?? null).lean()).map((row: any) => row.period)
+          );
+          let period = monthKey(new Date(tenancyForIssue.startDate));
+          while (billedPeriods.has(period)) {
+            const [y, m] = period.split("-").map(Number);
+            period = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+          }
+          const variableCharges = chargesForPeriod(tenancyForIssue, period).filter((charge: any) => charge.type === "VARIABLE");
+          if (variableCharges.length > 0) {
+            throw new AppError(
+              `Enter the variable amount for: ${variableCharges.map((charge: any) => charge.name).join(", ")} — generate the invoice from Billing and enter the amounts first`,
+              400,
+              "VARIABLE_NOT_ENTERED"
+            );
+          }
+          draft = (await createDraftInvoice(tenancyForIssue, period, { actorId, session })).invoice;
+        }
+        await issueInvoiceInSession(actorId, String(draft._id), session);
+      }
+    }
+
     const before = { status: payment.status };
     payment.status = "CONFIRMED";
     payment.approvedBy = actorId as any;
@@ -671,6 +739,7 @@ export async function approveClaim(actorId: string, paymentId: string, viewer?: 
 
 /** Rejects a pending claim. The row is kept for audit; nothing is allocated. */
 export async function rejectClaim(actorId: string, paymentId: string, reason: string | undefined, viewer?: Viewer) {
+  if (!reason?.trim()) throw new AppError("A rejection reason is required", 400, "REASON_REQUIRED");
   await connectDB();
   const payment: any = await PaymentModel.findOneAndUpdate(
     { _id: paymentId, status: "PENDING_CONFIRMATION", ...(viewer ? (viewer.role === "SUPER_ADMIN" ? {} : { ownerId: viewer.sub }) : {}) },

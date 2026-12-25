@@ -71,7 +71,8 @@ test("invoice status: paid, partial, overdue, issued", () => {
   const now = new Date("2026-03-15");
   assert.equal(invoiceStatusAfterPayment({ total: 100, paidAmount: 100, balance: 0, dueDate: "2026-03-01", now }), "PAID");
   assert.equal(invoiceStatusAfterPayment({ total: 100, paidAmount: 40, balance: 60, dueDate: "2026-03-20", now }), "PARTIALLY_PAID");
-  assert.equal(invoiceStatusAfterPayment({ total: 100, paidAmount: 40, balance: 60, dueDate: "2026-03-01", now }), "OVERDUE");
+  assert.equal(invoiceStatusAfterPayment({ total: 100, paidAmount: 40, balance: 60, dueDate: "2026-03-01", now }), "PARTIALLY_PAID");
+  assert.equal(invoiceStatusAfterPayment({ total: 100, paidAmount: 0, balance: 100, dueDate: "2026-03-01", now }), "OVERDUE");
   assert.equal(invoiceStatusAfterPayment({ total: 100, paidAmount: 0, balance: 100, dueDate: "2026-03-20", now }), "ISSUED");
 });
 

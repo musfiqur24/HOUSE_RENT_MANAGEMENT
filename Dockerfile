@@ -18,7 +18,7 @@ COPY . .
 ENV NODE_ENV=production \
     MONGODB_URI=mongodb://localhost:27017/home_rental?replicaSet=rs0 \
     AUTH_SECRET=dev-secret-change-me-please-123456 \
-    APP_URL=http://localhost:3000 \
+    APP_URL=http://localhost:5173 \
     SMS_PROVIDER=mock \
     PAYMENT_PROVIDER=mock
 
@@ -39,8 +39,8 @@ COPY --from=builder /app/next.config.ts ./next.config.ts
 COPY --from=builder /app/src ./src
 
 USER nextjs
-EXPOSE 3000
-ENV PORT=3000
+EXPOSE 5173
+ENV PORT=5173
 ENV HOSTNAME=0.0.0.0
 
 CMD ["npm", "run", "start"]

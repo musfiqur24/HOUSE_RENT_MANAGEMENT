@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/primitives";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { formatDateLocalized, formatMoneyLocalized } from "@/lib/format";
 import type { TenancyStatement } from "../service";
 
@@ -40,12 +41,12 @@ export async function LedgerStatement({
       <form method="get" className="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs">
         <label className="flex flex-col gap-1">
           <span className="text-slate-500">{t("type")}</span>
-          <select name="type" defaultValue={filter.type || ""} className="min-h-9 rounded-lg border border-slate-300 bg-white px-2">
+          <AutoSubmitSelect name="type" defaultValue={filter.type || ""} className="w-44">
             <option value="">{common("all")}</option>
             {(["INVOICE", "PAYMENT", "ADJUSTMENT", "CREDIT_APPLIED", "REVERSAL"] as const).map((type) => (
               <option key={type} value={type}>{t(`types.${type}`)}</option>
             ))}
-          </select>
+          </AutoSubmitSelect>
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-slate-500">{t("date")}</span>

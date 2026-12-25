@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { ArrowRight, AtSign, CalendarDays, Home, Lock, Users } from "lucide-react";
 import { loginAction } from "@/modules/auth/actions";
 import { Button, Input, Label } from "@/components/ui/primitives";
+import { useActionToast } from "@/components/ui/toast";
 import { localeTag } from "@/lib/format";
 
 const AVATARS = ["AR", "MK", "SN", "JH"];
@@ -13,6 +14,7 @@ const AVATAR_COLORS = ["#16795c", "#5b9f86", "#8dbda9", "#0d5742"];
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(loginAction, null);
+  useActionToast(state);
   const t = useTranslations("auth");
   const locale = useLocale();
 
@@ -78,9 +80,7 @@ export function LoginForm() {
               </div>
             </div>
 
-            {state && !state.ok && (
-              <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">{state.error}</p>
-            )}
+
 
             <Button
               type="submit"

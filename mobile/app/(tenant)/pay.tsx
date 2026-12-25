@@ -25,12 +25,13 @@ export default function PayScreen() {
   const pay = usePay();
 
   const invoices = (invoicesQuery.data?.pages.flatMap((page) => page.items) ?? []).filter((invoice) => invoice.balance > 0);
-  const [mode, setMode] = useState<"ONLINE" | "CLAIM">("ONLINE");
+  const [mode, setMode] = useState<"ONLINE" | "CLAIM">("CLAIM");
   const [amountMode, setAmountMode] = useState<"FULL" | "CUSTOM" | "MONTHS">(invoiceId ? "MONTHS" : "FULL");
   const [custom, setCustom] = useState("");
   const [selected, setSelected] = useState<string[]>(invoiceId ? [invoiceId] : []);
   const [method, setMethod] = useState<(typeof METHODS)[number]>("MOBILE_WALLET");
   const [transactionId, setTransactionId] = useState("");
+  const [paidDate, setPaidDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
   const [proof, setProof] = useState<{ url: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -61,7 +62,7 @@ export default function PayScreen() {
 
   const submit = () => {
     if (amountMinor <= 0) return;
-    if (mode === "CLAIM" && transactionId.trim().length < 3) return;
+    if (mode === "CLAIM" && method !== "CASH" && transactionId.trim().length < 3) return;
     pay.mutate(
       {
         mode,
@@ -69,6 +70,7 @@ export default function PayScreen() {
         method: mode === "ONLINE" ? "ONLINE" : method,
         invoiceId: selected[0],
         transactionId: mode === "CLAIM" ? transactionId.trim() : undefined,
+        paidAt: mode === "CLAIM" ? paidDate || undefined : undefined,
         note: note || undefined,
         proofUrl: proof?.url,
         idempotencyKey,
@@ -133,7 +135,6 @@ export default function PayScreen() {
         </Card>
 
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Chip active={mode === "ONLINE"} label={t("tenant.pay.gateway")} onPress={() => setMode("ONLINE")} />
           <Chip active={mode === "CLAIM"} label={t("tenant.pay.claim")} onPress={() => setMode("CLAIM")} />
         </View>
 
@@ -143,6 +144,7 @@ export default function PayScreen() {
               {METHODS.map((value) => <Chip key={value} active={method === value} label={t(`methods.${value}`)} onPress={() => setMethod(value)} />)}
             </View>
             <Input label={t("tenant.pay.transactionId")} value={transactionId} onChangeText={setTransactionId} autoCapitalize="characters" />
+            <Input label={t("tenant.pay.date")} value={paidDate} onChangeText={setPaidDate} placeholder="YYYY-MM-DD" />
             <Input label={t("tenant.pay.note")} value={note} onChangeText={setNote} multiline />
             <Button label={uploading ? t("common.loading") : proof ? `${proof.name}` : t("tenant.pay.proof")} variant="secondary" loading={uploading} onPress={() => void pickProof()} />
           </Card>
@@ -152,7 +154,7 @@ export default function PayScreen() {
         <Button
           label={pay.isPending ? t("common.loading") : t("tenant.pay.submit")}
           loading={pay.isPending}
-          disabled={amountMinor <= 0 || (mode === "CLAIM" && transactionId.trim().length < 3)}
+          disabled={amountMinor <= 0 || (mode === "CLAIM" && method !== "CASH" && transactionId.trim().length < 3)}
           onPress={submit}
         />
         {pay.error ? <Text style={{ color: theme.colors.danger }}>{pay.error.message}</Text> : null}

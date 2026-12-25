@@ -2,12 +2,11 @@
 import { AppError, unauthorized } from "@/lib/errors";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit";
 import { verifyPassword, hashPassword } from "@/lib/password";
+import { encryptSecret } from "@/lib/secrets";
 import { createSessionToken, type SessionPayload } from "@/lib/session";
 import { UserModel } from "./model";
 import { loginSchema, changePasswordSchema, updateProfileSchema } from "./schema";
 import { writeAudit } from "@/modules/audit/service";
-import { ApartmentModel } from "@/modules/properties/model";
-import { TenancyModel } from "@/modules/tenancies/model";
 
 /**
  * A valid bcrypt hash used only to equalize timing when the phone number does
@@ -28,29 +27,17 @@ async function findLoginUser(identifier: string) {
 }
 
 /**
- * Tenants can sign in with the apartment's fixed portal id (floor_unit code).
- * The id is not globally unique, so each matching apartment is checked against
- * the password and the first one with an active tenancy wins.
+ * Sets a user's password: always the bcrypt hash used for login, plus — for
+ * TENANT users only — the encrypted copy an authorized admin can view in
+ * tenant details. Callers must save the user inside their transaction.
  */
-async function findApartmentLogin(identifier: string, password: string) {
-  const apartments: any[] = await ApartmentModel.find({ accessId: identifier, isArchived: { $ne: true } })
-    .select("_id accessPasswordHash")
-    .lean();
-  let passwordOk = false;
-  if (apartments.length === 0) {
-    await verifyPassword(password, DUMMY_PASSWORD_HASH);
-    return { user: null, passwordOk };
-  }
-  for (const apartment of apartments) {
-    if (!apartment.accessPasswordHash) continue;
-    if (!(await verifyPassword(password, apartment.accessPasswordHash))) continue;
-    passwordOk = true;
-    const tenancy: any = await TenancyModel.findOne({ apartmentId: apartment._id, status: "ACTIVE" }).select("userId").lean();
-    if (!tenancy) continue;
-    const user = await UserModel.findById(tenancy.userId);
-    if (user) return { user, passwordOk };
-  }
-  return { user: null, passwordOk };
+export async function setUserPassword(
+  user: { role: string; passwordHash: string; passwordEncrypted?: string; passwordUpdatedAt?: Date },
+  plain: string
+) {
+  user.passwordHash = await hashPassword(plain);
+  user.passwordUpdatedAt = new Date();
+  user.passwordEncrypted = user.role === "TENANT" ? encryptSecret(plain) : undefined;
 }
 
 export async function authenticate(input: unknown) {
@@ -61,16 +48,14 @@ export async function authenticate(input: unknown) {
     throw new AppError("Too many login attempts. Try again later.", 429, "RATE_LIMITED");
   }
   await connectDB();
-  const user = await findLoginUser(identifier);
-  const apartmentLogin = user ? null : await findApartmentLogin(identifier, data.password);
-  const account = user || apartmentLogin?.user;
-  const passwordOk = user ? await verifyPassword(data.password, user.passwordHash) : !!apartmentLogin?.passwordOk;
+  const account = await findLoginUser(identifier);
+  const passwordOk = account
+    ? await verifyPassword(data.password, account.passwordHash)
+    : await verifyPassword(data.password, DUMMY_PASSWORD_HASH);
   if (!account || !account.isActive || !passwordOk) {
-    throw new AppError("Invalid email/phone/apartment ID or password", 401, "INVALID_CREDENTIALS");
+    throw new AppError("Invalid login ID or password", 401, "INVALID_CREDENTIALS");
   }
 
-  // The apartment password is admin-managed, so it is never treated as temporary.
-  if (!user) account.mustChangePassword = false;
   account.lastLoginAt = new Date();
   await account.save();
   resetRateLimit(limitKey);
@@ -97,7 +82,7 @@ export async function changePassword(userId: string, tokenVersion: number, input
   if ((user.tokenVersion ?? 0) !== tokenVersion) unauthorized("Session expired");
   const ok = await verifyPassword(data.currentPassword, user.passwordHash);
   if (!ok) throw new AppError("Current password is incorrect", 400, "BAD_PASSWORD");
-  user.passwordHash = await hashPassword(data.newPassword);
+  await setUserPassword(user, data.newPassword);
   user.mustChangePassword = false;
   user.tokenVersion = (user.tokenVersion ?? 0) + 1; // invalidate other sessions
   await user.save();

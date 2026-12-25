@@ -24,21 +24,23 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         subtitle={`Period ${invoice.period}`}
         action={
           <div className="flex flex-wrap gap-2">
-            {invoice.status === "DRAFT" && (
+            {["DRAFT", "ISSUED", "PARTIALLY_PAID", "OVERDUE"].includes(invoice.status) && (
               <Modal
-                title="Edit draft invoice"
-                description="Set variable utility amounts or apply an adjustment."
+                title={invoice.status === "DRAFT" ? "Edit draft invoice" : "Add adjustment"}
+                description={invoice.status === "DRAFT" ? "Set variable utility amounts or apply an adjustment." : "Add extra money or a discount. The invoice total and balance update and the tenant is notified."}
                 size="lg"
-                trigger="Edit draft"
+                trigger={invoice.status === "DRAFT" ? "Edit draft" : "Add adjustment"}
               >
                 <div className="space-y-6">
+                  {invoice.status === "DRAFT" && (
                   <div className="space-y-3">
                     <h3 className="text-sm font-semibold text-slate-900">Variable utilities</h3>
                     {invoice.lineItems.filter((l: any) => l.type === "VARIABLE").length === 0 && <p className="text-sm text-slate-500">No variable charges on this invoice.</p>}
                     {invoice.lineItems.filter((l: any) => l.type === "VARIABLE").map((l: any) => (
-                      <VariableAmountForm key={l.name} invoiceId={id} name={l.name} />
+                      <VariableAmountForm key={l.name} invoiceId={id} name={l.name} defaultAmountMinor={l.amount} />
                     ))}
                   </div>
+                  )}
                   <div className="border-t border-slate-100 pt-6">
                     <h3 className="mb-3 text-sm font-semibold text-slate-900">Adjustment</h3>
                     <AdjustmentForm invoiceId={id} />
@@ -77,7 +79,11 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 <button className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-700">Issue invoice</button>
               </form>
             )}
-            <p className="text-xs text-ink-muted">Issued invoices are locked. Use the Edit draft action for utility amounts before issuing.</p>
+            <p className="text-xs text-ink-muted">
+              {invoice.status === "DRAFT"
+                ? "Issued invoices are locked. Use the Edit draft action for utility amounts before issuing."
+                : "Add extra money or a discount with an adjustment; totals update and the tenant is notified."}
+            </p>
           </div>
         </AppCard>
       </div>

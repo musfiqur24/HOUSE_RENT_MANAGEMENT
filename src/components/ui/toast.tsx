@@ -1,16 +1,17 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useModalClose } from "@/components/ui/modal";
 
 type ToastKind = "success" | "error" | "info";
 type ToastItem = { id: number; kind: ToastKind; message: string };
 type ToastApi = {
-  show: (kind: ToastKind, message: string) => void;
-  success: (message: string) => void;
-  error: (message: string) => void;
-  info: (message: string) => void;
+  show: (kind: ToastKind, message: string, durationMs?: number) => void;
+  success: (message: string, durationMs?: number) => void;
+  error: (message: string, durationMs?: number) => void;
+  info: (message: string, durationMs?: number) => void;
 };
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -30,11 +31,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
 
   const show = useCallback(
-    (kind: ToastKind, message: string) => {
+    (kind: ToastKind, message: string, durationMs = 4000) => {
       if (!message) return;
       const id = nextId++;
       setToasts((current) => [...current, { id, kind, message }]);
-      window.setTimeout(() => dismiss(id), 4000);
+      // A duration of 0 keeps the toast until the user dismisses it (e.g. one-time credentials).
+      if (durationMs > 0) window.setTimeout(() => dismiss(id), durationMs);
     },
     [dismiss]
   );
@@ -42,9 +44,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const api = useMemo<ToastApi>(
     () => ({
       show,
-      success: (message) => show("success", message),
-      error: (message) => show("error", message),
-      info: (message) => show("info", message),
+      success: (message, durationMs) => show("success", message, durationMs),
+      error: (message, durationMs) => show("error", message, durationMs),
+      info: (message, durationMs) => show("info", message, durationMs),
     }),
     [show]
   );
@@ -74,4 +76,33 @@ export function useToast() {
   const context = useContext(ToastContext);
   if (!context) throw new Error("useToast must be used inside <ToastProvider>");
   return context;
+}
+
+type ActionStateLike = { ok: boolean; message?: string; error?: string } | null | undefined;
+
+/**
+ * Shows a server-action result as a toast (success or error) exactly once per
+ * new state object. Pair with removing the form's inline message panels.
+ */
+export function useActionToast(
+  state: ActionStateLike,
+  options?: { successMessage?: string; onSuccess?: () => void; keepOpen?: boolean }
+) {
+  const toast = useToast();
+  const closeModal = useModalClose();
+  const handledState = useRef<unknown>(null);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  useEffect(() => {
+    if (!state || state === handledState.current) return;
+    handledState.current = state;
+    if (state.ok) {
+      toast.success(optionsRef.current?.successMessage ?? state.message ?? "Done");
+      optionsRef.current?.onSuccess?.();
+      if (!optionsRef.current?.keepOpen) closeModal?.();
+    } else {
+      toast.error(state.error || "Something went wrong");
+    }
+  }, [state, toast, closeModal]);
 }

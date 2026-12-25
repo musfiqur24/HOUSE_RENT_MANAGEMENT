@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Input, Label, Select } from "@/components/ui/primitives";
+import { Input, Label, NumberInput, Select } from "@/components/ui/primitives";
 import type { ReportFilterKey } from "../definitions";
 import type { ReportFilterOptions } from "../service";
 
@@ -28,7 +28,15 @@ export function ReportFilterBar({
   const show = (key: ReportFilterKey) => filters.includes(key);
 
   return (
-    <form method="get" className="sticky top-14 z-10 mb-5 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur">
+    <form
+      method="get"
+      onChange={(event: React.ChangeEvent<HTMLFormElement>) => {
+        const target = event.target as unknown as HTMLSelectElement;
+        // The building select only re-filters the dependent floor/apartment options.
+        if (target.tagName === "SELECT" && target.name !== "buildingId") event.currentTarget.requestSubmit();
+      }}
+      className="sticky top-14 z-10 mb-5 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur"
+    >
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {show("building") && (
           <Field label={t("building")}>
@@ -89,7 +97,7 @@ export function ReportFilterBar({
         )}
         {show("year") && (
           <Field label={t("year")}>
-            <Input type="number" name="year" min={2000} max={2100} defaultValue={defaults.year || ""} />
+            <NumberInput name="year" min={2000} max={2100} defaultValue={defaults.year || ""} />
           </Field>
         )}
         {show("status") && (

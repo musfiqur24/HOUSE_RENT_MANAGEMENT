@@ -4,10 +4,12 @@ import { createFloorAction } from "@/modules/properties/actions";
 import { Button, Input, Label, NumberInput } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
 import { useToast } from "@/components/ui/toast";
+import { useModalClose } from "@/components/ui/modal";
 
 export function CreateFloorForm({ buildingId, onSuccess }: { buildingId: string; onSuccess?: () => void }) {
   const [state, action, pending] = useActionState(createFloorAction, null);
   const toast = useToast();
+  const closeModal = useModalClose();
   const handledState = useRef<any>(null);
 
   useEffect(() => {
@@ -16,11 +18,12 @@ export function CreateFloorForm({ buildingId, onSuccess }: { buildingId: string;
     if (!state) return;
     if (state.ok) {
       toast.success(state.message || "Floor created");
+      closeModal?.();
       onSuccess?.();
     } else {
       toast.error(state.error || "Could not create the floor");
     }
-  }, [state, toast, onSuccess]);
+  }, [state, toast, onSuccess, closeModal]);
 
   return (
     <form action={action} className="space-y-3">

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { Screen } from "@/components/layout/Screen";
 import { Card, EmptyState, Skeleton } from "@/components/ui/primitives";
-import { useTenantMe, useTenantSummary } from "@/features/tenant/hooks";
+import { useTenantMe, useTenantSummary, useTenantTenancy } from "@/features/tenant/hooks";
 import { useTheme } from "@/theme/ThemeProvider";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -16,6 +16,7 @@ export default function TenantHome() {
   const locale = i18n.language;
   const me = useTenantMe();
   const summary = useTenantSummary();
+  const tenancyQuery = useTenantTenancy();
   const data = summary.data;
 
   return (
@@ -67,6 +68,11 @@ export default function TenantHome() {
               <Row label={t("tenant.dashboard.nextDue")} value={data.nextDueDate ? `${formatDate(data.nextDueDate, locale)} · ${formatMoney(data.nextDueAmount, locale)}` : "—"} />
               <Row label={t("tenant.dashboard.lastPayment")} value={data.lastPaymentAt ? formatDate(data.lastPaymentAt, locale) : "—"} />
               <Row label={t("common.months")} value={String(data.monthsOverdue)} />
+              <Row label={t("tenant.dashboard.monthlyRent")} value={formatMoney(data.rent, locale)} />
+              {data.charges.map((charge) => (
+                <Row key={charge.name} label={charge.name} value={formatMoney(charge.amount, locale)} />
+              ))}
+              <Row label={t("tenant.dashboard.pending")} value={data.pendingCount > 0 ? `${data.pendingCount} · ${formatMoney(data.pendingAmount, locale)}` : "—"} />
               <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
                 <Pressable
                   accessibilityRole="button"
@@ -98,6 +104,36 @@ export default function TenantHome() {
             ) : (
               <EmptyState title={t("tenant.announcements.empty")} />
             )}
+
+            {tenancyQuery.data && (
+              <Card>
+                <Text style={{ color: theme.colors.text, fontWeight: "700", marginBottom: 8 }}>{t("tenant.apartment.title")}</Text>
+                <Row label={t("tenant.apartment.building")} value={tenancyQuery.data.apartment?.building || "—"} />
+                <Row label={t("tenant.apartment.unit")} value={tenancyQuery.data.apartment?.unitCode || "—"} />
+                <Row label={t("tenant.apartment.floor")} value={tenancyQuery.data.apartment?.floor || "—"} />
+                <Row label={t("tenant.apartment.start")} value={formatDate(tenancyQuery.data.startDate, locale)} />
+                <Row label={t("tenant.apartment.leaseEnd")} value={tenancyQuery.data.leaseEndDate ? formatDate(tenancyQuery.data.leaseEndDate, locale) : "—"} />
+                <Row label={`${t("common.due")} day`} value={String(tenancyQuery.data.dueDay)} />
+                {tenancyQuery.data.manager && (
+                  <>
+                    <Row label={t("tenant.apartment.manager")} value={tenancyQuery.data.manager.name || "—"} />
+                    <Row label={t("tenant.apartment.phone")} value={tenancyQuery.data.manager.phone || "—"} />
+                    <Row label={t("tenant.apartment.email")} value={tenancyQuery.data.manager.email || "—"} />
+                  </>
+                )}
+              </Card>
+            )}
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push("/(tenant)/help" as never)}
+              style={{ alignSelf: "flex-end", width: "100%", maxWidth: 360 }}
+            >
+              <Card>
+                <Text style={{ color: theme.colors.text, fontWeight: "700" }}>{t("tenant.help.title")}</Text>
+                <Text numberOfLines={2} style={{ color: theme.colors.textMuted, marginTop: 4 }}>{t("tenant.help.faqPayBody")}</Text>
+              </Card>
+            </Pressable>
           </>
         ) : null}
       </Screen>

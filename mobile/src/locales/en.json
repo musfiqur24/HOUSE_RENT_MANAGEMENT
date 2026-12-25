@@ -60,6 +60,7 @@
     "biometric": "Unlock with biometrics",
     "loginFailed": "Phone or password is incorrect",
     "mustChange": "Password change required",
+    "passwordVisibleWarning": "Building management can view this password. Do not use a password you use elsewhere.",
     "show": "Show password",
     "hide": "Hide password"
   },
@@ -75,10 +76,14 @@
     "REJECTED": "Rejected",
     "REVERSED": "Reversed",
     "ACTIVE": "Active",
-    "ENDED": "Ended"
+    "ENDED": "Ended",
+    "PENDING": "Pending",
+    "APPROVED": "Approved",
+    "ONGOING": "Ongoing",
+    "COMPLETED": "Completed"
   },
   "tenant": {
-    "tabs": { "home": "Home", "invoices": "Invoices", "payments": "Payments", "notifications": "Alerts", "more": "More" },
+    "tabs": { "home": "Home", "invoices": "Invoices", "payments": "Payments", "pay": "Pay", "notices": "Notices", "notifications": "Alerts", "more": "More" },
     "dashboard": {
       "greeting": "Hello, {{name}}",
       "dueNow": "Due now",
@@ -87,6 +92,8 @@
       "overdue": "You have {{months}} unpaid month(s). Total due: {{amount}}",
       "allClear": "All invoices are settled.",
       "lastPayment": "Last payment",
+      "monthlyRent": "Monthly rent",
+      "pending": "Pending payments",
       "payNow": "Pay now",
       "statement": "Statement",
       "latestNotice": "Latest notice"
@@ -97,6 +104,7 @@
       "detail": "Invoice {{period}}",
       "lineItems": "Line items",
       "allocations": "Settled by",
+      "paidFromAdvance": "Paid from advance",
       "download": "Download PDF"
     },
     "payments": {
@@ -116,6 +124,7 @@
       "gateway": "Pay online",
       "claim": "I already paid",
       "transactionId": "Transaction ID",
+      "date": "Payment date",
       "note": "Note (optional)",
       "proof": "Attach screenshot",
       "submit": "Continue",
@@ -141,12 +150,43 @@
     },
     "notifications": { "title": "Notifications", "empty": "No notifications", "unread": "{{count}} unread" },
     "announcements": { "title": "Notices", "empty": "No notices", "fallback": "Shown in the other language because it is not available in yours." },
+    "maintenance": {
+      "title": "Maintenance",
+      "emptyTitle": "No maintenance requests yet",
+      "emptyBody": "Use New request to report a repair issue.",
+      "newRequest": "New request",
+      "requestTitle": "Request title",
+      "description": "Description",
+      "photos": "Photos (optional)",
+      "addPhoto": "Add photo",
+      "photosCount": "{{count}} photos",
+      "replies": "Replies",
+      "replyPlaceholder": "Write a reply...",
+      "reply": "Send",
+      "replyTenant": "You",
+      "replyAdmin": "Building management",
+      "acknowledgedAt": "Acknowledged",
+      "completedAt": "Completed"
+    },
+    "documents": { "title": "Documents", "emptyTitle": "No documents yet", "emptyBody": "Documents shared by building management will appear here." },
+    "help": {
+      "title": "Help",
+      "faqPayTitle": "How do I pay rent?",
+      "faqPayBody": "Go to Payments and submit a payment claim with the amount, method and transaction ID. Your balance is updated after building management approves it.",
+      "faqInvoiceTitle": "Where can I download my invoice?",
+      "faqInvoiceBody": "Open Invoices, select a month, and use Download PDF.",
+      "contactTitle": "Contact building management",
+      "contactBody": "For building-specific help, contact your property manager. You will find the manager's contact details in My Tenancy."
+    },
     "apartment": {
       "title": "My apartment",
       "building": "Building",
       "floor": "Floor",
       "unit": "Unit",
       "rent": "Monthly rent",
+      "manager": "Manager",
+      "phone": "Phone",
+      "email": "Email",
       "deposit": "Deposit",
       "start": "Start date",
       "leaseEnd": "Lease ends",

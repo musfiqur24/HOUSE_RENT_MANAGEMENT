@@ -1,4 +1,4 @@
-﻿import { Schema, model, models, type InferSchemaType } from "mongoose";
+﻿import { deleteModel, Schema, model, models, type InferSchemaType } from "mongoose";
 
 const userSchema = new Schema(
   {
@@ -8,6 +8,9 @@ const userSchema = new Schema(
     phone: { type: String, trim: true, unique: true, sparse: true },
     email: { type: String, trim: true, lowercase: true },
     passwordHash: { type: String, required: true },
+    // Admin-visible copy of the current password, TENANT users only (AES-256-GCM, see lib/secrets).
+    passwordEncrypted: { type: String },
+    passwordUpdatedAt: { type: Date },
     mustChangePassword: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true, index: true },
     tokenVersion: { type: Number, default: 0 },
@@ -31,5 +34,15 @@ userSchema.index(
   { unique: true, partialFilterExpression: { role: "SUPER_ADMIN", email: { $type: "string" } }, name: "unique_super_admin_email" }
 );
 
+// In development HMR keeps old models in the registry. Rebuild the User model
+// when the schema has gained paths, so new fields persist without a restart.
+function compileUserModel(schema: typeof userSchema) {
+  const cached = models.User;
+  if (cached && process.env.NODE_ENV !== "production" && Object.keys(schema.paths).some((path) => !cached.schema.paths[path])) {
+    deleteModel("User");
+  }
+  return models.User || model("User", schema);
+}
+
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: unknown };
-export const UserModel = models.User || model("User", userSchema);
+export const UserModel = compileUserModel(userSchema);

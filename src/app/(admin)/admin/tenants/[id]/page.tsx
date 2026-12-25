@@ -11,8 +11,10 @@ import { getTenancyStatement } from "@/modules/payments/service";
 import { PaymentSummaryCard } from "@/modules/payments/components/payment-summary-card";
 import { TenancyMonthsTable } from "@/modules/payments/components/tenancy-months-table";
 import { LedgerStatement } from "@/modules/payments/components/ledger-statement";
-import { EditChargesDialog, EndTenancyDialog, UpdateRentDialog } from "@/modules/tenancies/components/tenancy-dialogs";
-import { getChargeTypes } from "@/modules/settings/service";
+import { EndTenancyDialog } from "@/modules/tenancies/components/tenancy-dialogs";
+import { EditTenantProfileDialog } from "@/modules/tenancies/components/edit-tenant-profile-dialog";
+import { TenantPasswordField } from "@/modules/tenancies/components/tenant-password-field";
+import { TenantAccessToggle } from "@/modules/tenancies/components/tenant-access-toggle";
 import { UserModel } from "@/modules/auth/model";
 import { formatMonthLabel, formatDateLocalized } from "@/lib/format";
 import { getLocale } from "next-intl/server";
@@ -53,21 +55,35 @@ export default async function TenantDetailPage({
   const changerIds = [...new Set(rentHistory.map((entry) => entry.changedBy).filter(Boolean).map(String))];
   const changers = changerIds.length ? await UserModel.find({ _id: { $in: changerIds } }).select("name").lean() : [];
   const changerById = new Map(changers.map((changer) => [String(changer._id), changer.name]));
-  const chargeTypes = await getChargeTypes();
+  const tenantUser = tenancy.userId ? await UserModel.findById(String((tenancy as any).userId)).select("name phone email isActive passwordEncrypted").lean() : null;
+  // Prefer the multi-file array; fall back to the legacy single `document` field.
+  type StoredDocument = { url: string; name?: string; type?: string };
+  const tenancyWithDocs = tenancy as typeof tenancy & { documents?: StoredDocument[]; document?: StoredDocument };
+  const tenantDocuments: StoredDocument[] = [
+    ...(tenancyWithDocs.documents ?? []),
+    ...(tenancyWithDocs.document?.url ? [tenancyWithDocs.document] : []),
+  ].filter((doc, index, list) => doc?.url && list.findIndex((item) => item?.url === doc.url) === index);
+  const profileValues = {
+    fullName: profile?.fullName || tenantUser?.name || "",
+    phone: profile?.phone || tenantUser?.phone || "",
+    email: profile?.email || tenantUser?.email || "",
+    nationalId: profile?.nationalId || "",
+    address: profile?.address || "",
+    occupation: profile?.occupation || "",
+    familyMembers: profile?.familyMembers ?? 1,
+    emergencyName: profile?.emergencyContact?.name || "",
+    emergencyPhone: profile?.emergencyContact?.phone || "",
+    emergencyRelation: profile?.emergencyContact?.relation || "",
+    notes: profile?.notes || "",
+  };
 
   return (
     <>
       <PageTitle
-        title={profile?.fullName || "Tenant"}
+        title={profile?.fullName || tenantUser?.name || "Tenant"}
         subtitle={`${building?.name || ""} · ${apartment?.unitCode || ""}`}
         action={
-          (tenancy as any).status === "ACTIVE" ? (
-            <div className="flex flex-wrap gap-2">
-              <UpdateRentDialog tenancyId={id} currentRentMinor={(tenancy as any).monthlyRent} />
-              <EditChargesDialog tenancyId={id} chargeTypes={chargeTypes} currentCharges={((tenancy as any).chargeTemplate || []).map((charge: any) => ({ key: charge.key, name: charge.name, amount: charge.amount, type: charge.type }))} />
-              <EndTenancyDialog tenancyId={id} />
-            </div>
-          ) : undefined
+          (tenancy as any).status === "ACTIVE" ? <EndTenancyDialog tenancyId={id} /> : undefined
         }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
@@ -100,13 +116,6 @@ export default async function TenantDetailPage({
                       <Badge key={i}>{c.name}: {(c.amount / 100).toFixed(2)} ({c.type})</Badge>
                     ))}
                   </div>
-                </div>
-              )}
-              {(tenancy as any).document?.url && (
-                <div className="mt-4 border-t border-slate-100 pt-4">
-                  <a href={(tenancy as any).document.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
-                    <FileText className="h-4 w-4" /> View tenant document ({(tenancy as any).document.name})
-                  </a>
                 </div>
               )}
           </AppCard>
@@ -148,14 +157,61 @@ export default async function TenantDetailPage({
           </AppCard>
         </div>
         <div className="min-w-0 space-y-5">
-          <AppCard icon={UserRound} title="Tenant profile">
-              <div className="space-y-2 text-sm">
-                <Info label="Phone" value={profile?.phone || "—"} />
-                <Info label="Email" value={profile?.email || "—"} />
+          <AppCard icon={UserRound} title="Tenant profile" action={<EditTenantProfileDialog tenancyId={id} profile={profileValues} />}>
+              <div className="space-y-3 text-sm">
+                <Info label="Full name" value={profileValues.fullName || "—"} />
+                <Info label="Phone (login ID)" value={profileValues.phone || "—"} />
+                <Info label="Email" value={profileValues.email || "—"} />
                 <Info label="National ID" value={profile?.nationalId ? "••••" + String(profile.nationalId).slice(-4) : "—"} />
-                <Info label="Address" value={profile?.address || "—"} />
-                <Info label="Emergency" value={profile?.emergencyContact?.name ? `${profile.emergencyContact.name} (${profile.emergencyContact.phone})` : "—"} />
-            </div>
+                <Info label="Address" value={profileValues.address || "—"} />
+                <Info label="Occupation" value={profileValues.occupation || "—"} />
+                <Info label="Family members" value={profile?.familyMembers ?? "—"} />
+                <Info label="Emergency contact" value={profileValues.emergencyName || "—"} />
+                <Info label="Emergency phone" value={profileValues.emergencyPhone || "—"} />
+                <Info label="Emergency relation" value={profileValues.emergencyRelation || "—"} />
+                <Info label="Notes" value={profileValues.notes || "—"} />
+                <Info label="Account status" value={tenantUser ? (tenantUser.isActive === false ? "Inactive" : "Active") : "—"} />
+                <TenantPasswordField tenancyId={id} hasPassword={Boolean(tenantUser?.passwordEncrypted)} />
+              </div>
+              <div className="mt-3">
+                <TenantAccessToggle tenancyId={id} isActive={tenantUser?.isActive ?? true} />
+              </div>
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <p className="text-xs uppercase tracking-wide text-slate-500">Documents ({tenantDocuments.length})</p>
+                {tenantDocuments.length === 0 ? (
+                  <p className="mt-1.5 text-sm text-slate-500">No documents uploaded.</p>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {tenantDocuments.map((doc) => {
+                      const isImage =
+                        (typeof doc.type === "string" && doc.type.startsWith("image/")) || /\.(png|jpe?g|webp|gif)$/i.test(doc.url);
+                      return (
+                        <li key={doc.url}>
+                          <a
+                            href={doc.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2.5 rounded-lg border border-slate-100 px-2 py-1.5 hover:bg-slate-50"
+                          >
+                            {isImage ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={doc.url} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover" />
+                            ) : (
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
+                                <FileText className="h-4 w-4" aria-hidden />
+                              </span>
+                            )}
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium text-slate-800">{doc.name ?? "document"}</span>
+                              <span className="block text-xs text-brand-700">{isImage ? "Image" : "PDF"} · View</span>
+                            </span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
           </AppCard>
         </div>
       </div>
@@ -167,7 +223,7 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
       <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <div className="mt-0.5 text-sm font-medium text-slate-900">{value}</div>
+      <div className="mt-0.5 break-words text-sm font-medium text-slate-900">{value}</div>
     </div>
   );
 }

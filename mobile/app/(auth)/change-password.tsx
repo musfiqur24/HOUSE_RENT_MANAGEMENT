@@ -36,6 +36,7 @@ export default function ChangePasswordScreen() {
       <Controller control={control} name="confirmPassword" render={({ field, fieldState }) => (
         <Input label={t("auth.confirm")} secureTextEntry value={field.value} onChangeText={field.onChange} error={fieldState.error?.message} />
       )} />
+      <Text>{t("auth.passwordVisibleWarning")}</Text>
       {changePassword.error ? <Text style={{ color: theme.colors.danger }}>{changePassword.error.message}</Text> : null}
       <Button label={changePassword.isPending ? t("auth.updating") : t("auth.update")} loading={changePassword.isPending} onPress={() => onSubmit()} />
     </AuthShell>

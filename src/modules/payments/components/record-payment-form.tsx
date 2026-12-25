@@ -2,8 +2,9 @@
 import { useActionState, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { recordManualPaymentAction } from "@/modules/payments/actions";
-import { Button, Input, Label, Select } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput, Select } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useActionToast } from "@/components/ui/toast";
 
 function newKey() {
   try {
@@ -17,6 +18,7 @@ export function RecordPaymentForm({ tenancies }: { tenancies: { id: string; labe
   const t = useTranslations("payments.recordForm");
   const methods = useTranslations("methods");
   const [state, action, pending] = useActionState(recordManualPaymentAction, null as any);
+  useActionToast(state, { successMessage: state?.ok ? t("success", { receipt: state.data.receiptNo || "" }) : undefined });
   const [idempotencyKey, setIdempotencyKey] = useState(newKey);
   // A successful payment starts a new logical submission.
   useEffect(() => {
@@ -35,7 +37,7 @@ export function RecordPaymentForm({ tenancies }: { tenancies: { id: string; labe
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <Label htmlFor="amount">{t("amount")}</Label>
-          <Input id="amount" name="amount" type="number" step="0.01" min="0.01" required />
+          <NumberInput id="amount" name="amount" step="0.01" min="0.01" required />
         </div>
         <div>
           <Label htmlFor="method">{t("method")}</Label>
@@ -55,8 +57,8 @@ export function RecordPaymentForm({ tenancies }: { tenancies: { id: string; labe
         <Label htmlFor="paidAt">{t("paymentDate")}</Label>
         <Input id="paidAt" name="paidAt" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
       </div>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{t("success", { receipt: state.data.receiptNo || "" })}</p>}
+      
+      
       <FormActions>
         <Button type="submit" loading={pending}>{t("submit")}</Button>
       </FormActions>

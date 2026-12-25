@@ -39,6 +39,17 @@ const chargeChangeSchema = new Schema(
   { _id: false }
 );
 
+const tenancyDocumentSchema = new Schema(
+  {
+    url: { type: String, required: true },
+    name: { type: String, required: true },
+    type: String,
+    size: Number,
+    uploadedAt: Date,
+  },
+  { _id: false }
+);
+
 const tenancySchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
@@ -75,7 +86,9 @@ const tenancySchema = new Schema(
       ],
       default: [],
     },
-    document: { url: String, name: String, uploadedAt: Date },
+    documents: { type: [tenancyDocumentSchema], default: [] },
+    // Legacy single-document field kept for existing records and older clients.
+    document: { url: String, name: String, type: String, size: Number, uploadedAt: Date },
     endReason: { type: String },
     settlement: { type: Schema.Types.Mixed },
   },

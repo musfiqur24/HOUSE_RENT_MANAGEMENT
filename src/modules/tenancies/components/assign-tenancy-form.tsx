@@ -1,9 +1,11 @@
 "use client";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { assignTenancyAction } from "@/modules/tenancies/actions";
-import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput, Select, Textarea } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useToast } from "@/components/ui/toast";
 import { formatMoney } from "@/lib/money";
+import { DocumentUploadField } from "./document-upload-field";
 
 type ApartmentOption = {
   id: string;
@@ -11,32 +13,38 @@ type ApartmentOption = {
   buildingId: string;
   rent: number;
   charges: { key?: string; name: string; amount: number }[];
+  lastTenancyEndDate?: string | null;
 };
 
-export function AssignTenancyForm({ buildings, apartments }: { buildings: { id: string; name: string }[]; apartments: ApartmentOption[] }) {
+export function AssignTenancyForm({ buildings, apartments, onSuccess }: { buildings: { id: string; name: string }[]; apartments: ApartmentOption[]; onSuccess?: () => void }) {
   const [state, action, pending] = useActionState(assignTenancyAction, null as any);
+  const toast = useToast();
+  const handledState = useRef<unknown>(null);
   const [buildingId, setBuildingId] = useState("");
   const [apartmentId, setApartmentId] = useState("");
-  const [documentName, setDocumentName] = useState("");
-  const [documentUrl, setDocumentUrl] = useState("");
-  const previewUrl = useRef("");
-
-  useEffect(() => () => {
-    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-  }, []);
 
   const buildingApartments = useMemo(() => apartments.filter((apartment) => apartment.buildingId === buildingId), [apartments, buildingId]);
   const selected = buildingApartments.find((apartment) => apartment.id === apartmentId);
   const breakdown = selected?.charges ?? [];
   const total = breakdown.reduce((sum, charge) => sum + charge.amount, 0);
+  const previousEnd = selected?.lastTenancyEndDate ? new Date(selected.lastTenancyEndDate) : null;
+  const earliestStartMonth = previousEnd ? new Date(previousEnd.getFullYear(), previousEnd.getMonth() + 1, 1) : null;
 
-  const handleDocument = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-    previewUrl.current = file ? URL.createObjectURL(file) : "";
-    setDocumentUrl(previewUrl.current);
-    setDocumentName(file?.name || "");
-  };
+  // On success the parent closes the modal; credentials go in a sticky toast
+  // (duration 0 = stays until dismissed) because the password is shown only once.
+  useEffect(() => {
+    if (state === handledState.current) return;
+    handledState.current = state;
+    if (state?.ok) {
+      toast.success(
+        `Tenancy assigned. Phone: ${state.data.userPhone} · Temporary password: ${state.data.generatedPassword} — copy it now, shown once.`,
+        0
+      );
+      onSuccess?.();
+    } else if (state) {
+      toast.error(state.error || "Could not assign the tenant");
+    }
+  }, [state, toast, onSuccess]);
 
   return (
     <form action={action} className="space-y-4">
@@ -71,6 +79,12 @@ export function AssignTenancyForm({ buildings, apartments }: { buildings: { id: 
               <option key={apartment.id} value={apartment.id}>{apartment.code} (rent {(apartment.rent / 100).toFixed(2)})</option>
             ))}
           </Select>
+          {previousEnd && earliestStartMonth && (
+            <p className="mt-1 text-xs text-amber-700">
+              Previous tenancy ended on {previousEnd.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} — start date must be in{" "}
+              {earliestStartMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })} or later.
+            </p>
+          )}
         </div>
 
         {selected && (
@@ -91,16 +105,7 @@ export function AssignTenancyForm({ buildings, apartments }: { buildings: { id: 
           </div>
         )}
 
-        <div className="sm:col-span-2">
-          <Label htmlFor="document">Tenant document (PDF, optional)</Label>
-          <Input id="document" name="document" type="file" accept="application/pdf" onChange={handleDocument} />
-          {documentUrl && (
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-              <span className="truncate">{documentName}</span>
-              <a href={documentUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">View PDF</a>
-            </p>
-          )}
-        </div>
+        <DocumentUploadField />
 
         <div>
           <Label htmlFor="startDate">Start date</Label>
@@ -128,15 +133,15 @@ export function AssignTenancyForm({ buildings, apartments }: { buildings: { id: 
         </div>
         <div>
           <Label htmlFor="deposit">Security deposit</Label>
-          <Input id="deposit" name="deposit" type="number" step="0.01" min="0" defaultValue={0} />
+          <NumberInput id="deposit" name="deposit" step="0.01" min="0" defaultValue={0} />
         </div>
         <div>
           <Label htmlFor="billingDay">Billing day</Label>
-          <Input id="billingDay" name="billingDay" type="number" min={1} max={28} defaultValue={1} />
+          <NumberInput id="billingDay" name="billingDay" min={1} max={28} defaultValue={1} />
         </div>
         <div>
           <Label htmlFor="dueDay">Due day</Label>
-          <Input id="dueDay" name="dueDay" type="number" min={1} max={28} defaultValue={10} />
+          <NumberInput id="dueDay" name="dueDay" min={1} max={28} defaultValue={10} />
         </div>
 
         <div>
@@ -161,21 +166,14 @@ export function AssignTenancyForm({ buildings, apartments }: { buildings: { id: 
         </div>
         <div>
           <Label htmlFor="familyMembers">Family members</Label>
-          <Input id="familyMembers" name="familyMembers" type="number" min={0} defaultValue={1} />
+          <NumberInput id="familyMembers" name="familyMembers" min={0} defaultValue={1} />
         </div>
       </div>
       <div>
         <Label htmlFor="notes">Notes</Label>
         <Textarea id="notes" name="notes" rows={2} />
       </div>
-      {state && !state.ok && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
-      {state?.ok && (
-        <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <p className="font-medium">{state.message}</p>
-          <p className="mt-2">Tenant phone: <strong>{state.data.userPhone}</strong></p>
-          <p>Temporary password (shown once): <strong className="font-mono text-base">{state.data.generatedPassword}</strong></p>
-        </div>
-      )}
+      
       <FormActions>
         <Button type="submit" loading={pending}>Assign tenant</Button>
       </FormActions>

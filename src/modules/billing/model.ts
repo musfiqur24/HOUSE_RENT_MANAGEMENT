@@ -3,7 +3,7 @@
 // A field literally named "type" inside an inline array schema is interpreted by
 // Mongoose as a SchemaType declaration, so the item shape must be its own schema.
 const lineItemSchema = new Schema(
-  { name: String, amount: Number, type: String },
+  { name: String, amount: Number, type: String, entered: { type: Boolean, default: false } },
   { _id: false }
 );
 
@@ -48,6 +48,7 @@ const paymentSchema = new Schema(
     amount: { type: Number, required: true },
     method: { type: String, enum: ["ONLINE", "CASH", "BANK", "MOBILE_WALLET"], default: "CASH" },
     reference: { type: String },
+    referenceNormalized: { type: String },
     status: {
       type: String,
       enum: ["PENDING_CONFIRMATION", "CONFIRMED", "REJECTED", "REVERSED"],
@@ -82,6 +83,19 @@ paymentSchema.index(
 paymentSchema.index(
   { idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } }, name: "unique_payment_idempotency" }
+);
+// The same bank/wallet transaction (normalised method + reference) can only be
+// pending or confirmed once per tenancy; rejected/reversed payments release it.
+paymentSchema.index(
+  { tenancyId: 1, method: 1, referenceNormalized: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      referenceNormalized: { $type: "string" },
+      status: { $in: ["PENDING_CONFIRMATION", "CONFIRMED"] },
+    },
+    name: "unique_active_txn_reference",
+  }
 );
 
 export const InvoiceModel = models.Invoice || model("Invoice", invoiceSchema);

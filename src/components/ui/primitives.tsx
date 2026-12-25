@@ -63,6 +63,7 @@ export function AmountInput({
   prefix = "BDT",
   className,
   onKeyDown,
+  onFocus,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement> & { prefix?: string }) {
   return (
@@ -78,6 +79,10 @@ export function AmountInput({
       <input
         inputMode="decimal"
         min={0}
+        onFocus={(event) => {
+          event.currentTarget.select();
+          onFocus?.(event);
+        }}
         onKeyDown={(event) => {
           if (event.key === "-" || event.key === "e" || event.key === "E") event.preventDefault();
           onKeyDown?.(event);
@@ -105,13 +110,21 @@ export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<H
   );
 }
 
-export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ className, style, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       className={cn(
-        "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none ring-brand-600/25 transition focus:border-brand-400 focus:ring-2",
+        "w-full cursor-pointer appearance-none rounded-xl border border-line bg-surface px-3 py-2.5 pr-10 text-sm text-ink outline-none ring-brand-600/25 transition hover:border-slate-300 focus:border-brand-400 focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60",
         className
       )}
+      style={{
+        backgroundImage:
+          "url(\"data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+        backgroundRepeat: "no-repeat",
+        backgroundPosition: "right 0.75rem center",
+        backgroundSize: "1rem 1rem",
+        ...style,
+      }}
       {...props}
     />
   );

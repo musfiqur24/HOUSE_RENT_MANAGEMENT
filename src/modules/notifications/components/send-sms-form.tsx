@@ -3,9 +3,11 @@ import { useActionState } from "react";
 import { sendSmsAction } from "@/modules/notifications/actions";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useActionToast } from "@/components/ui/toast";
 
 export function SendSmsForm() {
   const [state, action, pending] = useActionState(sendSmsAction, null as any);
+  useActionToast(state);
   return (
     <form action={action} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -32,8 +34,8 @@ export function SendSmsForm() {
         <Label htmlFor="body">Message</Label>
         <Textarea id="body" name="body" rows={4} required placeholder="Hi {{tenantName}}, rent of {{amountDue}} is due on {{dueDate}}." />
       </div>
-      {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">{state.message}</p>}
+      
+      
       <FormActions>
         <Button type="submit" loading={pending}>Send SMS</Button>
       </FormActions>

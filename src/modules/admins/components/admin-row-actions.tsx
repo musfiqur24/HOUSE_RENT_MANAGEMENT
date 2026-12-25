@@ -81,11 +81,11 @@ export function AdminRowActions({ adminId, isActive }: { adminId: string; isActi
             />
             {password.length > 0 && password.length < 8 && <p className="mt-1 text-xs text-red-600">Use at least 8 characters</p>}
           </div>
-          {resetState && !resetState.ok && <p className="text-sm text-red-600">{resetState.error}</p>}
+          
         </form>
       </Modal>
 
-      {toggleState && !toggleState.ok && <p className="w-full text-xs text-red-600">{toggleState.error}</p>}
+      
     </div>
   );
 }

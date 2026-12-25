@@ -31,6 +31,8 @@ export async function POST(request: NextRequest) {
         amountMinor: toMinor(data.amount),
         method: data.method,
         reference: data.transactionId,
+        paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
+        proofUrl: data.proofUrl || undefined,
         note: data.note,
         source: "TENANT_CLAIM",
         confirm: false,

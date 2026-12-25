@@ -66,3 +66,30 @@ export function useUpdateProfile() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tenant", "me"] }),
   });
 }
+
+export function useMaintenanceRequests() {
+  return useQuery({ queryKey: ["tenant", "maintenance"], queryFn: tenantApi.maintenance });
+}
+
+export function useMaintenanceRequest(id: string) {
+  return useQuery({ queryKey: ["tenant", "maintenance", id], queryFn: () => tenantApi.maintenanceRequest(id), enabled: !!id });
+}
+
+export function useCreateMaintenance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: tenantApi.createMaintenance,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["tenant", "maintenance"] }),
+  });
+}
+
+export function useReplyMaintenance(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { body: string }) => tenantApi.replyMaintenance(id, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["tenant", "maintenance"] });
+      void queryClient.invalidateQueries({ queryKey: ["tenant", "maintenance", id] });
+    },
+  });
+}

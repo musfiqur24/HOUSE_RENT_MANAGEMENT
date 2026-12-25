@@ -25,6 +25,7 @@ export default async function TenantInvoiceDetail({ params }: { params: Promise<
     .select("receiptNo paidAt method")
     .lean();
   const paymentById = new Map(payments.map((payment: any) => [String(payment._id), payment]));
+  const paidFromAdvance = allocations.filter((allocation: any) => allocation.source === "CREDIT").reduce((sum: number, allocation: any) => sum + allocation.amount, 0);
 
   return (
     <>
@@ -49,6 +50,7 @@ export default async function TenantInvoiceDetail({ params }: { params: Promise<
           <div className="pt-2 text-sm">
             <div className="flex justify-between py-1"><span className="text-slate-600">{t("common.total")}</span><span className="font-semibold">{formatMoney(invoice.total)}</span></div>
             <div className="flex justify-between py-1"><span className="text-slate-600">{t("payments.months.paid")}</span><span>{formatMoney(invoice.paidAmount)}</span></div>
+            <div className="flex justify-between py-1"><span className="text-slate-600">{t("payments.months.creditApplied")}</span><span>{formatMoney(paidFromAdvance)}</span></div>
             <div className="flex justify-between py-1"><span className="font-semibold">{t("payments.months.balance")}</span><span className="font-semibold">{formatMoney(invoice.balance)}</span></div>
           </div>
 

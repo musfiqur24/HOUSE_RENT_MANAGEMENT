@@ -1,13 +1,16 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/current-user";
 import { requireTenant } from "@/lib/rbac";
-import { getPaymentGateway } from "@/integrations/payment";
+import { getPaymentGateway, isMockGatewayDisabledInProduction } from "@/integrations/payment";
 import { assertSameOrigin } from "@/lib/csrf";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { connectDB } from "@/lib/db";
 import { InvoiceModel } from "@/modules/billing/model";
 
 export async function POST(request: NextRequest) {
+  if (isMockGatewayDisabledInProduction()) {
+    return NextResponse.json({ error: "Online payments are not available" }, { status: 503 });
+  }
   if (!rateLimit(clientKey(request, "checkout"), 10, 60 * 1000).allowed) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
@@ -35,8 +38,8 @@ export async function POST(request: NextRequest) {
     tenancyId: session.tenancyId,
     invoiceId: body.invoiceId,
     customerPhone: session.phone,
-    callbackUrl: `${process.env.APP_URL || "http://localhost:3000"}/api/webhooks/payment`,
-    returnUrl: `${process.env.APP_URL || "http://localhost:3000"}/portal/payments`,
+    callbackUrl: `${process.env.APP_URL || "http://localhost:5173"}/api/webhooks/payment`,
+    returnUrl: `${process.env.APP_URL || "http://localhost:5173"}/portal/payments`,
   });
   return NextResponse.json({ ok: true, ...result });
 }

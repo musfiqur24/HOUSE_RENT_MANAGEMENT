@@ -1,4 +1,12 @@
 ﻿import { z } from "zod";
+import { MAX_TENANT_DOCUMENTS } from "./document-upload";
+
+export const tenancyDocumentSchema = z.object({
+  url: z.string().min(1),
+  name: z.string().min(1),
+  type: z.string().optional(),
+  size: z.coerce.number().min(0).optional(),
+});
 
 export const tenantProfileSchema = z.object({
   fullName: z.string().trim().min(2, "Full name is required"),
@@ -12,6 +20,10 @@ export const tenantProfileSchema = z.object({
   emergencyPhone: z.string().trim().optional().or(z.literal("")),
   emergencyRelation: z.string().trim().optional().or(z.literal("")),
   notes: z.string().trim().optional().or(z.literal("")),
+});
+
+export const updateTenantProfileSchema = tenantProfileSchema.extend({
+  tenancyId: z.string().min(1, "Tenancy is required"),
 });
 
 export const assignTenancySchema = tenantProfileSchema.extend({
@@ -38,7 +50,8 @@ export const assignTenancySchema = tenantProfileSchema.extend({
       ),
     ])
     .optional(),
-  document: z.object({ url: z.string().min(1), name: z.string().min(1) }).optional(),
+  document: tenancyDocumentSchema.optional(),
+  documents: z.array(tenancyDocumentSchema).max(MAX_TENANT_DOCUMENTS).optional(),
   sendSms: z.string().optional(),
 });
 

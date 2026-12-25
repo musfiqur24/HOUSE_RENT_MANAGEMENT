@@ -169,6 +169,15 @@ export async function refreshMobileSession(input: unknown) {
   });
 }
 
+/** Revokes every refresh-token family for a user (password reset / deactivation). */
+export async function revokeAllMobileRefreshTokens(userId: string, session?: ClientSession) {
+  await MobileRefreshTokenModel.updateMany(
+    { userId, revokedAt: { $exists: false } },
+    { $set: { revokedAt: new Date() } },
+    sessionOptions(session)
+  );
+}
+
 /** Revokes the refresh-token family for this device and clears its push token. */
 export async function logoutMobile(userId: string, input: unknown) {
   const data = mobileLogoutSchema.parse(input);
@@ -185,7 +194,7 @@ export async function logoutMobile(userId: string, input: unknown) {
 }
 
 export async function logoutAllMobile(userId: string) {
-  await MobileRefreshTokenModel.updateMany({ userId, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
+  await revokeAllMobileRefreshTokens(userId);
   await DeviceModel.updateMany({ userId }, { $unset: { pushToken: "" } });
   await writeAudit({ ownerId: userId, actorId: userId, action: "mobile.logout_all", entityType: "User", entityId: userId });
   return { ok: true };
@@ -199,7 +208,7 @@ export async function changeMobilePassword(user: MobileViewer, input: unknown, m
     newPassword: data.newPassword,
     confirmPassword: data.confirmPassword,
   });
-  await MobileRefreshTokenModel.updateMany({ userId: user.sub, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
+  await revokeAllMobileRefreshTokens(user.sub);
   return issueSession({ payload, locale: user.locale, deviceId: data.deviceId, ip: meta.ip });
 }
 

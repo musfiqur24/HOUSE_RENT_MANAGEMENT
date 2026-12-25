@@ -3,7 +3,7 @@
 const envSchema = z.object({
   MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/home_rental"),
   AUTH_SECRET: z.string().min(16).default("dev-secret-change-me-please-123456"),
-  APP_URL: z.string().url().default("http://localhost:3000"),
+  APP_URL: z.string().url().default("http://localhost:5173"),
   ADMIN_EMAIL: z.string().email().default("superadmin@rentmanager.app"),
   ADMIN_PASSWORD: z.string().min(8).default("Admin@12345"),
   ADMIN_NAME: z.string().default("Super Admin"),

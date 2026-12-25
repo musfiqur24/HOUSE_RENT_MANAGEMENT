@@ -91,7 +91,7 @@ export function daysOverdue(dueDate: Date | string | undefined, now = new Date()
   return diff > 0 ? Math.floor(diff / 86_400_000) : 0;
 }
 
-/** Invoice status after an allocation. OVERDUE wins while money is still owed past due. */
+/** Invoice status after an allocation. PARTIALLY_PAID wins once any money is paid; OVERDUE only when nothing is paid past due. */
 export function invoiceStatusAfterPayment(input: {
   total: number;
   paidAmount: number;
@@ -101,6 +101,7 @@ export function invoiceStatusAfterPayment(input: {
 }): "PAID" | "PARTIALLY_PAID" | "OVERDUE" | "ISSUED" {
   const balance = Math.max(0, Math.round(input.balance));
   if (balance === 0) return "PAID";
+  if (input.paidAmount > 0) return "PARTIALLY_PAID";
   if (daysOverdue(input.dueDate, input.now) > 0) return "OVERDUE";
-  return input.paidAmount > 0 ? "PARTIALLY_PAID" : "ISSUED";
+  return "ISSUED";
 }

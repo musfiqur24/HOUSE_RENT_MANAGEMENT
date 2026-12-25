@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
-import { PageTitle, Badge } from "@/components/ui/primitives";
+import { Badge, PageTitle, Select } from "@/components/ui/primitives";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { AppCard } from "@/components/ui/app-card";
 import { Modal } from "@/components/ui/modal";
 import { getCurrentUser } from "@/lib/current-user";
@@ -78,10 +79,10 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         <form method="get" className="flex flex-wrap items-end gap-2 text-sm">
           <label className="flex min-w-40 flex-col gap-1">
             <span className="text-[11px] text-ink-muted">{t("dashboard.filters.building")}</span>
-            <select name="buildingId" defaultValue={query.buildingId || ""} className="min-h-10 rounded-lg border border-card-border bg-white px-2">
+            <AutoSubmitSelect name="buildingId" defaultValue={query.buildingId || ""}>
               <option value="">{t("common.all")}</option>
               {buildings.map((building: { _id: unknown; name: string }) => <option key={String(building._id)} value={String(building._id)}>{building.name}</option>)}
-            </select>
+            </AutoSubmitSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[11px] text-ink-muted">{t("dashboard.filters.from")}</span>

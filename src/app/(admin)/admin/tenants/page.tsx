@@ -2,17 +2,16 @@ export const dynamic = "force-dynamic";
 import { PageTitle, Badge, EmptyState } from "@/components/ui/primitives";
 import { AppCard } from "@/components/ui/app-card";
 import { ViewToggle, resolveView } from "@/components/ui/view-toggle";
-import { Modal } from "@/components/ui/modal";
+import { AssignTenantDialog } from "@/modules/tenancies/components/assign-tenant-dialog";
 import { listTenancies, listTenantProfiles } from "@/modules/tenancies/repository";
 import { listApartments, listBuildings } from "@/modules/properties/repository";
 import { getCurrentUser } from "@/lib/current-user";
 import { listAdmins } from "@/modules/admins/service";
-import { AssignTenancyForm } from "@/modules/tenancies/components/assign-tenancy-form";
 import { TenancyRowActions } from "@/modules/tenancies/components/tenancy-row-actions";
 import { ClickableCard, ClickableRow } from "@/components/ui/clickable-row";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { UserPlus, UserRound, Users } from "lucide-react";
+import { UserRound, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 
@@ -36,13 +35,22 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
   const occupiedApartmentIds = new Set(
     tenancies.filter((tenancy: any) => tenancy.status === "ACTIVE").map((tenancy: any) => String(tenancy.apartmentId))
   );
+  const lastEndedByApartment = new Map<string, string>();
+  for (const tenancy of tenancies as any[]) {
+    if (tenancy.status !== "ENDED" || !tenancy.endDate) continue;
+    const key = String(tenancy.apartmentId);
+    const existing = lastEndedByApartment.get(key);
+    if (!existing || new Date(tenancy.endDate).getTime() > new Date(existing).getTime()) {
+      lastEndedByApartment.set(key, new Date(tenancy.endDate).toISOString());
+    }
+  }
   const vacantApartments = apartments.filter((a: any) => a.status === "VACANT" && !occupiedApartmentIds.has(String(a._id)));
   const apartmentOptions = vacantApartments.map((a: any) => {
     const charges = (a.chargeTemplate || []).map((charge: any) => ({ key: charge.key, name: charge.name, amount: charge.amount || 0 }));
     if (!charges.some((charge: any) => charge.key === "HOUSE_RENT")) {
       charges.unshift({ key: "HOUSE_RENT", name: "House Rent", amount: a.defaultRent || 0 });
     }
-    return { id: String(a._id), code: a.unitCode, buildingId: String(a.buildingId), rent: a.defaultRent || 0, charges };
+    return { id: String(a._id), code: a.unitCode, buildingId: String(a.buildingId), rent: a.defaultRent || 0, charges, lastTenancyEndDate: lastEndedByApartment.get(String(a._id)) ?? null };
   });
   const buildingOptions = buildings.map((b: any) => ({ id: String(b._id), name: b.name }));
 
@@ -55,14 +63,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
           <div className="flex items-center gap-2">
             <ViewToggle view={view} basePath="/admin/tenants" params={{}} />
             {vacantApartments.length === 0 ? null : (
-              <Modal
-                title="Assign a tenant"
-                description="Create the tenant login and activate the tenancy."
-                size="lg"
-                trigger={<><UserPlus className="mr-2 h-4 w-4" /> Assign tenant</>}
-              >
-                <AssignTenancyForm buildings={buildingOptions} apartments={apartmentOptions} />
-              </Modal>
+              <AssignTenantDialog buildings={buildingOptions} apartments={apartmentOptions} />
             )}
           </div>
         }
@@ -105,7 +106,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                       <td className="px-3 py-2"><Badge tone={tenancy.status === "ACTIVE" ? "green" : "slate"}>{tenancy.status}</Badge></td>
                       <td className="px-3 py-2 text-xs text-ink-muted">{adminMap.get(String(tenancy.ownerId)) || "—"}</td>
                       <td className="py-2 pl-3">
-                        <TenancyRowActions tenancyId={String(tenancy._id)} rentMinor={tenancy.monthlyRent} active={tenancy.status === "ACTIVE"} />
+                        <TenancyRowActions tenancyId={String(tenancy._id)} active={tenancy.status === "ACTIVE"} />
                       </td>
                     </ClickableRow>
                   );
@@ -127,7 +128,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                 icon={UserRound}
                 title={<Link href={`/admin/tenants/${String(tenancy._id)}`} className="hover:underline">{profile?.fullName || "Tenant"}</Link>}
                 action={<Badge tone={tenancy.status === "ACTIVE" ? "green" : "slate"}>{tenancy.status}</Badge>}
-                footer={<TenancyRowActions tenancyId={String(tenancy._id)} rentMinor={tenancy.monthlyRent} active={tenancy.status === "ACTIVE"} />}
+                footer={<TenancyRowActions tenancyId={String(tenancy._id)} active={tenancy.status === "ACTIVE"} />}
                 className="h-full"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

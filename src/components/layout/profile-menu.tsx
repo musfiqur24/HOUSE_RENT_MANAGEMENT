@@ -9,6 +9,7 @@ import { FormActions } from "@/components/ui/form-actions";
 import { updatePasswordAction, updateProfileAction } from "@/modules/profile/actions";
 import { logoutAction } from "@/modules/auth/actions";
 import { cn } from "@/lib/utils";
+import { useActionToast } from "@/components/ui/toast";
 
 export type ProfileUser = {
   name: string;
@@ -31,6 +32,8 @@ export function ProfileMenu({ user }: { user: ProfileUser }) {
   const [tab, setTab] = useState<"profile" | "password">("profile");
   const [profileState, profileAction, profilePending] = useActionState(updateProfileAction, null);
   const [passwordState, passwordAction, passwordPending] = useActionState(updatePasswordAction, null);
+  useActionToast(profileState);
+  useActionToast(passwordState);
   const router = useRouter();
 
   useEffect(() => {
@@ -96,8 +99,8 @@ export function ProfileMenu({ user }: { user: ProfileUser }) {
               <Input id="profile-phone" name="phone" defaultValue={user.phone} placeholder="01XXXXXXXXX" />
             </div>
           )}
-          {profileState && !profileState.ok && <p className="text-sm text-red-600">{profileState.error}</p>}
-          {profileState?.ok && <p className="text-sm text-green-700">{profileState.message}</p>}
+          
+          
           <FormActions>
             <Button type="submit" loading={profilePending}>Save profile</Button>
           </FormActions>
@@ -116,8 +119,8 @@ export function ProfileMenu({ user }: { user: ProfileUser }) {
             <Label htmlFor="confirm-password">Confirm new password</Label>
             <Input id="confirm-password" name="confirmPassword" type="password" minLength={8} required />
           </div>
-          {passwordState && !passwordState.ok && <p className="text-sm text-red-600">{passwordState.error}</p>}
-          {passwordState?.ok && <p className="text-sm text-green-700">{passwordState.message}</p>}
+          
+          
           <FormActions>
             <Button type="submit" loading={passwordPending}>Update password</Button>
           </FormActions>

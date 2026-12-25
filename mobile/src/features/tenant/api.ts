@@ -21,13 +21,19 @@ export type TenantTenancy = {
   billingDay: number;
   dueDay: number;
   chargeTemplate: { name: string; amount: number; type: string }[];
+  manager: { name: string; phone: string; email: string } | null;
   apartment: { id: string; unitCode: string; bedrooms: number; bathrooms: number; sizeSqft?: number; building: string; floor: string } | null;
 };
 
 export type TenantSummary = StatementSummary & {
+  totalDue: number;
   nextDueDate: string | null;
   nextDueAmount: number;
   unpaidMonths: number;
+  rent: number;
+  charges: { name: string; amount: number; type: string }[];
+  pendingCount: number;
+  pendingAmount: number;
   latestAnnouncement: { title: string; body: string; fallback: boolean } | null;
 };
 
@@ -62,9 +68,22 @@ export type PaymentStartInput = {
   method?: "CASH" | "BANK" | "MOBILE_WALLET" | "ONLINE";
   invoiceId?: string;
   transactionId?: string;
+  paidAt?: string;
   note?: string;
   proofUrl?: string;
   idempotencyKey: string;
+};
+
+export type MaintenanceDto = {
+  _id: string;
+  title: string;
+  description: string;
+  status: string;
+  photos: { url: string; name?: string; type?: string; size?: number }[];
+  replies: { authorRole: string; body: string; at: string }[];
+  acknowledgedAt?: string;
+  completedAt?: string;
+  createdAt: string;
 };
 
 export const tenantApi = {
@@ -73,7 +92,7 @@ export const tenantApi = {
   tenancy: () => apiRequest<TenantTenancy>("/api/mobile/v1/me/tenancy"),
   summary: () => apiRequest<TenantSummary>("/api/mobile/v1/me/summary"),
   invoices: (page = 1) => apiRequest<ApiPage<InvoiceDto>>(`/api/mobile/v1/me/invoices?page=${page}&pageSize=20`),
-  invoice: (id: string) => apiRequest<InvoiceDto & { allocations: { id: string; source: string; amount: number; receiptNo?: string; paidAt?: string; method?: string }[] }>(`/api/mobile/v1/me/invoices/${id}`),
+  invoice: (id: string) => apiRequest<InvoiceDto & { paidFromAdvance: number; allocations: { id: string; source: string; amount: number; receiptNo?: string; paidAt?: string; method?: string }[] }>(`/api/mobile/v1/me/invoices/${id}`),
   statement: (page = 1, filters: { type?: string; from?: string; to?: string } = {}) => {
     const params = new URLSearchParams({ page: String(page), pageSize: "25" });
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
@@ -87,6 +106,12 @@ export const tenantApi = {
   announcements: () => apiRequest<AnnouncementDto[]>("/api/mobile/v1/me/announcements"),
   announcement: (id: string) => apiRequest<AnnouncementDto>(`/api/mobile/v1/me/announcements/${id}`),
   uploadProof: (file: UploadFile) => uploadFile<{ url: string; name: string; size: number; type: string }>("/api/mobile/v1/me/uploads", file),
+  maintenance: () => apiRequest<MaintenanceDto[]>("/api/mobile/v1/me/maintenance"),
+  maintenanceRequest: (id: string) => apiRequest<MaintenanceDto>(`/api/mobile/v1/me/maintenance/${id}`),
+  createMaintenance: (body: { title: string; description: string; photos: { url: string; name?: string; type?: string; size?: number }[] }) =>
+    apiRequest<MaintenanceDto>("/api/mobile/v1/me/maintenance", { method: "POST", body }),
+  replyMaintenance: (id: string, body: { body: string }) =>
+    apiRequest<MaintenanceDto>(`/api/mobile/v1/me/maintenance/${id}/replies`, { method: "POST", body }),
 };
 
 export function newIdempotencyKey() {

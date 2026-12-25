@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
-import { PageTitle, Badge, EmptyState } from "@/components/ui/primitives";
+import { Badge, PageTitle, Select, EmptyState } from "@/components/ui/primitives";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { AppCard } from "@/components/ui/app-card";
 import { ViewToggle, resolveView } from "@/components/ui/view-toggle";
 import { ClickableRow } from "@/components/ui/clickable-row";
@@ -7,7 +8,7 @@ import { InvoiceRowActions } from "@/modules/billing/components/invoice-row-acti
 import { Modal } from "@/components/ui/modal";
 import { listInvoices } from "@/modules/billing/repository";
 import { listTenancies, listTenantProfiles } from "@/modules/tenancies/repository";
-import { listApartments } from "@/modules/properties/repository";
+import { listApartments, listBuildings } from "@/modules/properties/repository";
 import { getCurrentUser } from "@/lib/current-user";
 import { formatMoney } from "@/lib/money";
 import { formatDateLocalized, formatMonthLabel } from "@/lib/format";
@@ -30,28 +31,34 @@ const STATUS_TONE: Record<string, "green" | "red" | "amber" | "blue" | "slate"> 
   VOID: "slate",
 };
 
-export default async function BillingPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; view?: string }> }) {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; apartmentId?: string; view?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const query = await searchParams;
   const view = resolveView(query.view);
-  const [allInvoices, tenancies, profiles, apartments, locale] = await Promise.all([
+  const [allInvoices, tenancies, profiles, apartments, buildings, locale] = await Promise.all([
     listInvoices({}, user),
     listTenancies({}, user),
     listTenantProfiles(user),
     listApartments({}, user),
+    listBuildings(user),
     getLocale(),
   ]);
   const active = tenancies.filter((tenancy: any) => tenancy.status === "ACTIVE");
   const tenancyById = new Map(tenancies.map((tenancy: any) => [String(tenancy._id), tenancy]));
   const profileById = new Map(profiles.map((profile: any) => [String(profile._id), profile]));
   const apartmentById = new Map(apartments.map((apartment: any) => [String(apartment._id), apartment]));
+  const buildingById = new Map(buildings.map((building) => [String(building._id), building]));
+  const apartmentLabel = (apartment: (typeof apartments)[number]) => `${buildingById.get(String(apartment.buildingId))?.name || ""} · ${apartment.unitCode || ""}`.trim();
+  const apartmentOptions = [...apartments].sort((a, b) => apartmentLabel(a).localeCompare(apartmentLabel(b)));
 
   const needle = (query.q || "").trim().toLowerCase();
   const status = query.status || "";
+  const apartmentId = query.apartmentId || "";
   const rows = allInvoices
     .filter((invoice: any) => {
       if (status && invoice.status !== status) return false;
+      if (apartmentId && String(invoice.apartmentId) !== apartmentId) return false;
       if (!needle) return true;
       const tenancy: any = tenancyById.get(String(invoice.tenancyId));
       const profile: any = tenancy ? profileById.get(String(tenancy.tenantProfileId)) : null;
@@ -64,6 +71,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       return {
         invoice,
         id: String(invoice._id),
+        tenancyId: String(invoice.tenancyId),
         tenant: profile?.fullName || "Tenant",
         unit: apartmentById.get(String(invoice.apartmentId))?.unitCode || "—",
         billDate: invoice.issuedAt || invoice.createdAt,
@@ -90,7 +98,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               description="Create a draft invoice for an active tenancy."
               trigger={<><FilePlus2 className="mr-2 h-4 w-4" /> Generate invoice</>}
             >
-              <GenerateInvoiceForm tenancies={active.map((tenancy: any) => ({ id: String(tenancy._id), label: String(tenancy._id).slice(-6) }))} />
+              <GenerateInvoiceForm tenancies={active.map((tenancy: any) => ({ id: String(tenancy._id), label: `${profileById.get(String(tenancy.tenantProfileId))?.fullName || "Tenant"} · ${apartmentById.get(String(tenancy.apartmentId))?.unitCode || ""}` }))} />
             </Modal>
           )
         }
@@ -103,21 +111,30 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         action={
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-500">{rows.length} of {allInvoices.length} invoices</span>
-            <ViewToggle view={view} basePath="/admin/billing" params={{ q: query.q, status: query.status }} />
+            <ViewToggle view={view} basePath="/admin/billing" params={{ q: query.q, status: query.status, apartmentId: query.apartmentId }} />
           </div>
         }
       >
-        <form method="get" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_180px_auto_auto] xl:items-end">
+        <form method="get" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_200px_180px_auto_auto] xl:items-end">
           <label className="flex min-w-0 flex-col gap-1 text-sm">
             <span className="text-xs text-ink-muted">Search</span>
             <input name="q" defaultValue={query.q || ""} placeholder="Tenant, unit, invoice no or month" className="min-h-10 w-full min-w-0 rounded-lg border border-card-border bg-white px-2" />
           </label>
           <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs text-ink-muted">Apartment</span>
+            <AutoSubmitSelect name="apartmentId" defaultValue={apartmentId}>
+              <option value="">All apartments</option>
+              {apartmentOptions.map((apartment) => (
+                <option key={String(apartment._id)} value={String(apartment._id)}>{apartmentLabel(apartment)}</option>
+              ))}
+            </AutoSubmitSelect>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-ink-muted">Status</span>
-            <select name="status" defaultValue={status} className="min-h-10 rounded-lg border border-card-border bg-white px-2">
+            <AutoSubmitSelect name="status" defaultValue={status}>
               <option value="">All</option>
               {STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
+            </AutoSubmitSelect>
           </label>
           <button type="submit" className="min-h-10 rounded-xl bg-[#1F2937] px-4 font-medium text-white hover:bg-[#111827]">Apply</button>
           <Link href="/admin/billing" className="flex min-h-10 items-center justify-center rounded-xl border border-card-border bg-white px-4 font-medium text-slate-700 hover:bg-slate-50">Reset</Link>
@@ -149,7 +166,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               <tbody className="divide-y divide-card-border/70">
                 {rows.map((row) => (
                   <ClickableRow key={row.id} href={`/admin/billing/${row.id}`}>
-                    <td className="max-w-44 truncate py-2 pr-3 font-medium">{row.tenant}<span className="ml-1 font-normal text-ink-muted">· {row.unit}</span></td>
+                    <td className="max-w-44 truncate py-2 pr-3 font-medium"><Link href={`/admin/tenants/${row.tenancyId}`} className="hover:text-brand-700 hover:underline">{row.tenant}</Link><span className="ml-1 font-normal text-ink-muted">· {row.unit}</span></td>
                     <td className="whitespace-nowrap px-3 py-2">{formatMonthLabel(row.invoice.period, locale)}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
                       <Link href={`/admin/billing/${row.id}`} className="text-brand-800 hover:underline">{row.invoice.invoiceNo}</Link>
@@ -179,10 +196,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               key={row.id}
               icon={Receipt}
               title={
-                <Link href={`/admin/billing/${row.id}`} className="block min-w-0 hover:underline">
-                  <span className="block truncate">{row.tenant}</span>
+                <>
+                  <Link href={`/admin/tenants/${row.tenancyId}`} className="block truncate hover:text-brand-700 hover:underline">{row.tenant}</Link>
                   <span className="block truncate text-xs font-normal text-ink-muted">Unit {row.unit}</span>
-                </Link>
+                </>
               }
               action={<Badge tone={STATUS_TONE[row.invoice.status] || "slate"}>{row.invoice.status}</Badge>}
               footer={
@@ -206,7 +223,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ink-muted">Invoice</span>
-                  <span className="truncate font-mono text-xs">{row.invoice.invoiceNo}</span>
+                  <span className="truncate font-mono text-xs"><Link href={`/admin/billing/${row.id}`} className="text-brand-800 hover:underline">{row.invoice.invoiceNo}</Link></span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ink-muted">Bill date</span>

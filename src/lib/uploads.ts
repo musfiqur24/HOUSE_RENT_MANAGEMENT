@@ -8,6 +8,7 @@ const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
+  "image/gif": "gif",
 };
 
 /** Saves an uploaded file under /public/uploads/<folder> and returns its public URL. */

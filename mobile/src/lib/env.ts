@@ -10,6 +10,6 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse({
-  apiUrl: process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:3000",
+  apiUrl: process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:5173",
   appUrl: process.env.EXPO_PUBLIC_APP_URL || extra.appOrigin || "https://rent.example.com",
 });

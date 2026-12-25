@@ -37,6 +37,14 @@ export default function ApartmentScreen() {
                 <Row key={index} label={charge.name} value={formatMoney(charge.amount, i18n.language)} />
               ))}
             </Card>
+            {data.manager && (
+              <Card>
+                <Text style={{ color: theme.colors.text, fontWeight: "700", marginBottom: 8 }}>{t("tenant.apartment.manager")}</Text>
+                <Row label={t("tenant.apartment.manager")} value={data.manager.name || "—"} />
+                <Row label={t("tenant.apartment.phone")} value={data.manager.phone || "—"} />
+                <Row label={t("tenant.apartment.email")} value={data.manager.email || "—"} />
+              </Card>
+            )}
           </>
         ) : null}
       </Screen>

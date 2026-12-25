@@ -11,9 +11,16 @@ export const manualPaymentSchema = z.object({
   idempotencyKey: z.string().trim().max(100).optional().or(z.literal("")),
 });
 
-export const claimPaymentSchema = z.object({
-  amount: z.coerce.number().positive(),
-  method: z.enum(["CASH", "BANK", "MOBILE_WALLET", "ONLINE"]),
-  transactionId: z.string().trim().min(3, "Transaction ID is required"),
-  note: z.string().trim().optional().or(z.literal("")),
-});
+export const claimPaymentSchema = z
+  .object({
+    amount: z.coerce.number().positive(),
+    method: z.enum(["CASH", "BANK", "MOBILE_WALLET", "ONLINE"]),
+    transactionId: z.string().trim().max(120).optional().or(z.literal("")),
+    paidAt: z.string().trim().optional().or(z.literal("")),
+    note: z.string().trim().optional().or(z.literal("")),
+    proofUrl: z.string().trim().max(500).optional().or(z.literal("")),
+  })
+  .refine((value) => value.method === "CASH" || (value.transactionId !== undefined && value.transactionId.length >= 3), {
+    message: "Transaction ID is required",
+    path: ["transactionId"],
+  });

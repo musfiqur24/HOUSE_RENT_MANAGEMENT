@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput, Textarea } from "@/components/ui/primitives";
 import { FormActions } from "@/components/ui/form-actions";
+import { useActionToast } from "@/components/ui/toast";
 import { registerSmsWebhooksAction, sendTestSmsAction, updateSmsSettingsAction } from "@/modules/sms/actions";
 import { countSmsParts, renderTemplate } from "@/modules/sms/template";
 
@@ -33,6 +34,9 @@ export function SmsSettingsCard({
   const [saveState, saveAction, saving] = useActionState(updateSmsSettingsAction, null);
   const [testState, testAction, testing] = useActionState(sendTestSmsAction, null);
   const [hookState, hookAction, hooking] = useActionState(registerSmsWebhooksAction, null);
+  useActionToast(saveState);
+  useActionToast(testState);
+  useActionToast(hookState);
 
   const preview = useMemo(() => renderTemplate(templateValue, { ...SAMPLE, orgName }), [templateValue, orgName]);
   const templateCount = useMemo(() => countSmsParts(templateValue), [templateValue]);
@@ -71,7 +75,7 @@ export function SmsSettingsCard({
           </div>
           <div className="max-w-xs">
             <Label htmlFor="offlineWarningHours">Warn after no successful SMS for (hours)</Label>
-            <Input id="offlineWarningHours" name="offlineWarningHours" type="number" min={1} max={720} defaultValue={offlineWarningHours} />
+            <NumberInput id="offlineWarningHours" name="offlineWarningHours" min={1} max={720} defaultValue={offlineWarningHours} />
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Preview</p>
@@ -80,8 +84,8 @@ export function SmsSettingsCard({
           </div>
           <FormActions className="justify-between">
             <div className="min-w-0">
-              {saveState && !saveState.ok && <p className="text-sm text-red-600">{saveState.error}</p>}
-              {saveState?.ok && <p className="text-sm text-green-700">{saveState.message}</p>}
+              
+              
             </div>
             <Button type="submit" loading={saving}>Save SMS settings</Button>
           </FormActions>
@@ -100,8 +104,8 @@ export function SmsSettingsCard({
             </div>
             <Button type="submit" variant="secondary" disabled={testing}>{testing ? "Sending..." : "Send test SMS"}</Button>
           </form>
-          {testState && !testState.ok && <p className="mt-2 text-sm text-red-600">{testState.error}</p>}
-          {testState?.ok && <p className="mt-2 text-sm text-green-700">{testState.message}</p>}
+          
+          
         </div>
 
         <div className="border-t border-slate-100 pt-4">
@@ -112,8 +116,8 @@ export function SmsSettingsCard({
           <form action={hookAction} className="mt-2">
             <Button type="submit" variant="secondary" disabled={hooking}>{hooking ? "Registering..." : "Register webhooks"}</Button>
           </form>
-          {hookState && !hookState.ok && <p className="mt-2 text-sm text-red-600">{hookState.error}</p>}
-          {hookState?.ok && <p className="mt-2 text-sm text-green-700">{hookState.message}</p>}
+          
+          
         </div>
     </div>
   );

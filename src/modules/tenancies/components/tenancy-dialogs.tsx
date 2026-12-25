@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { Button, Input, Label, Select } from "@/components/ui/primitives";
+import { Button, Input, Label, NumberInput, Select } from "@/components/ui/primitives";
 import { formatMoneyLocalized } from "@/lib/format";
 import { useLocale } from "next-intl";
 import { endTenancyAction, updateChargesAction, updateLeaseAction } from "@/modules/tenancies/actions";
@@ -76,7 +76,7 @@ export function UpdateRentDialog({ tenancyId, currentRentMinor, trigger = "Updat
             </div>
             <div>
               <Label htmlFor={`${formId}-value`}>{mode === "PERCENT" ? "Percent (+ increase / − decrease)" : "Amount (+ increase / − decrease)"}</Label>
-              <Input id={`${formId}-value`} name="value" type="number" step="0.01" required value={value} onChange={(event) => setValue(event.target.value)} placeholder={mode === "PERCENT" ? "e.g. 5 or -5" : "e.g. 500 or -500"} />
+              <NumberInput id={`${formId}-value`} name="value" step="0.01" required value={value} onChange={(event) => setValue(event.target.value)} placeholder={mode === "PERCENT" ? "e.g. 5 or -5" : "e.g. 500 or -500"} />
             </div>
             <div>
               <Label htmlFor={`${formId}-month`}>Effective month</Label>
@@ -90,7 +90,7 @@ export function UpdateRentDialog({ tenancyId, currentRentMinor, trigger = "Updat
           <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">
             Current rent: {formatMoneyLocalized(currentRentMinor, locale)} → New rent: {formatMoneyLocalized(Math.round(preview * 100), locale)}
           </p>
-          {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
+          
         </form>
       </Modal>
     </>
@@ -197,9 +197,8 @@ export function EditChargesDialog({
                 <span className="flex-1 text-sm font-medium">{charge.name}</span>
                 <input type="hidden" name={`chargeName_${charge.key}`} value={charge.name} />
                 <input type="hidden" name={`chargeKind_${charge.key}`} value={charge.kind} />
-                <Input
+                <NumberInput
                   name={`chargeAmount_${charge.key}`}
-                  type="number"
                   min="0"
                   step="0.01"
                   value={amounts[charge.key] ?? "0.00"}
@@ -212,7 +211,7 @@ export function EditChargesDialog({
             {optional.length === 0 && <p className="text-xs text-ink-muted">No optional charge types configured.</p>}
           </div>
           <p className="text-xs text-ink-muted">Invoices already issued for that month or later are never changed - pick a later month if needed.</p>
-          {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
+          
         </form>
       </Modal>
     </>
@@ -277,14 +276,14 @@ export function EndTenancyDialog({ tenancyId, trigger = "End tenancy", triggerCl
             </div>
             <div>
               <Label htmlFor={`${formId}-refund`}>Deposit refund</Label>
-              <Input id={`${formId}-refund`} name="depositRefund" type="number" min="0" step="0.01" value={refund} onChange={(event) => setRefund(event.target.value)} />
+              <NumberInput id={`${formId}-refund`} name="depositRefund" min="0" step="0.01" value={refund} onChange={(event) => setRefund(event.target.value)} />
             </div>
             <div>
               <Label htmlFor={`${formId}-deductions`}>Deductions</Label>
-              <Input id={`${formId}-deductions`} name="deductions" type="number" min="0" step="0.01" value={deductions} onChange={(event) => setDeductions(event.target.value)} />
+              <NumberInput id={`${formId}-deductions`} name="deductions" min="0" step="0.01" value={deductions} onChange={(event) => setDeductions(event.target.value)} />
             </div>
           </div>
-          {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
+          
         </form>
       </Modal>
     </>

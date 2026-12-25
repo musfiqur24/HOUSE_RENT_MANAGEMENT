@@ -39,6 +39,7 @@ export default function InvoiceDetail() {
               <Divider />
               <Row label={t("common.total")} value={formatMoney(query.data.total, i18n.language)} strong />
               <Row label={t("common.paid")} value={formatMoney(query.data.paidAmount, i18n.language)} />
+              <Row label={t("tenant.invoices.paidFromAdvance")} value={formatMoney(query.data.paidFromAdvance, i18n.language)} />
               <Row label={t("common.balance")} value={formatMoney(query.data.balance, i18n.language)} strong danger={query.data.balance > 0} />
             </Card>
 

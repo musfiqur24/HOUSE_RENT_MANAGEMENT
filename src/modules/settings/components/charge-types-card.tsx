@@ -86,7 +86,7 @@ function ChargeToggle({ charge }: { charge: ChargeTypeRow }) {
         <input type="hidden" name="key" value={charge.key} />
         <input type="hidden" name="enabled" value={String(nextEnabled)} />
       </form>
-      {state && !state.ok && <p className="text-xs text-red-600">{state.error}</p>}
+      
       {confirming && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-t-2xl border border-line bg-surface p-5 shadow-xl sm:rounded-2xl">
@@ -213,7 +213,7 @@ function ChargeDialog({ charge, trigger }: { charge?: ChargeTypeRow; trigger: Re
           {charge?.key === "HOUSE_RENT" && (
             <p className="text-xs text-amber-700">House Rent is required and can&apos;t be disabled.</p>
           )}
-          {state && !state.ok && <p className="text-sm text-red-600">{state.error}</p>}
+          
         </form>
       </Modal>
 
